@@ -40,7 +40,8 @@ function mesActual() {
 }
 
 const REPORTES = [
-  { id: 'utilidad_planes', icono: '💹', titulo: 'Utilidad por plan', descripcion: 'Ingreso por clases dadas menos honorario del profesor, por plan y sede' },
+  // OCULTO TEMPORALMENTE (dic 2026): para volver a mostrarlo, cambia oculto: true por oculto: false
+  { id: 'utilidad_planes', icono: '💹', titulo: 'Utilidad por plan', descripcion: 'Ingreso por clases dadas menos honorario del profesor, por plan y sede', oculto: true },
   { id: 'control_pagos', icono: '💳', titulo: 'Control de pagos', descripcion: 'Seguimiento mensual de pagos, abonos y saldos por plan' },
   { id: 'clases_tomadas', icono: '📋', titulo: 'Clases tomadas por plan', descripcion: 'Planes activos con conteo de clases por sede' },
   { id: 'honorarios_profesores', icono: '👩‍🏫', titulo: 'Honorarios mensuales profesores', descripcion: 'Clases, tiempo y honorarios por profesor y sede, con totales mensuales' },
@@ -61,7 +62,7 @@ export default function Reportes({ rol }: { rol?: string }) {
       <h2 style={{ fontSize: '22px', fontWeight: 700, color: TEAL_DARK, marginBottom: '8px' }}>Reportes</h2>
       <p style={{ color: '#666', fontSize: '14px', marginBottom: '32px' }}>Selecciona un reporte para visualizarlo.</p>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: '16px' }}>
-        {REPORTES.map(r => (
+        {REPORTES.filter(r => !(r as any).oculto).map(r => (
           <button key={r.id} onClick={() => setReporteActivo(r.id)}
             style={{ background: '#fff', border: `1.5px solid ${TEAL_MID}`, borderRadius: '12px', padding: '24px 20px', textAlign: 'left', cursor: 'pointer', boxShadow: '0 1px 4px rgba(0,0,0,0.06)' }}
             onMouseEnter={e => { (e.currentTarget as HTMLButtonElement).style.boxShadow = '0 4px 16px rgba(26,138,138,0.15)'; (e.currentTarget as HTMLButtonElement).style.borderColor = TEAL }}
