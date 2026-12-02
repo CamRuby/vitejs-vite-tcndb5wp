@@ -3,7 +3,7 @@ import { supabase } from '../supabase'
 import { patronSinTildes } from '../utils/busqueda'
 import { auditar } from '../auditoria'
 import { calcularNumeracion } from '../utils/numeracionClases'
-import { eliminarInscripcionTaller, registrarPagoTaller } from '../utils/accionesTaller'
+import { eliminarInscripcionTaller, registrarPagoTaller, editarValorInscripcion } from '../utils/accionesTaller'
 import { eliminarCliente, eliminarPlan } from '../utils/accionesCliente'
 import { confirmarSiHayPlanActivo } from '../utils/planesActivos'
 import { precioPropuestoTaller } from '../utils/preciosTaller'
@@ -510,9 +510,31 @@ function TablaPlanesVista({ planes, onVerCliente }) {
   )
 }
 
-function ModalAbono({ plan, pagos, onRegistrar, onAnular, onCerrar, guardando, error }) {
+// onEditarValor (solo talleres): permite cambiar el valor acordado de ESTA inscripción desde el abono.
+// Devuelve un mensaje de error, o null si se guardó.
+function ModalAbono({ plan, pagos, onRegistrar, onAnular, onCerrar, guardando, error, onEditarValor }: any) {
   const hoy = hoyLocal()   // fecha de Colombia (no UTC)
   const [form, setForm] = useState({ monto: '', metodo: 'Efectivo', fecha: hoy, notas: '' })
+  const [editandoValor, setEditandoValor] = useState(false)
+  const [nuevoValor, setNuevoValor] = useState('')
+  const [motivoValor, setMotivoValor] = useState('')
+  const [guardandoValor, setGuardandoValor] = useState(false)
+  const [errorValor, setErrorValor] = useState('')
+
+  function abrirEditarValor() {
+    setNuevoValor(plan?.valor_plan ? String(plan.valor_plan) : '')
+    setMotivoValor(plan?.valor_nota || '')
+    setErrorValor(''); setEditandoValor(true)
+  }
+  async function guardarValor() {
+    const v = Number(nuevoValor || 0)
+    if (!(v > 0)) { setErrorValor('Ingresa un valor mayor a 0.'); return }
+    setGuardandoValor(true); setErrorValor('')
+    const err = await onEditarValor(v, motivoValor.trim())
+    setGuardandoValor(false)
+    if (err) { setErrorValor(err); return }
+    setEditandoValor(false)
+  }
   const [anulando, setAnulando] = useState<string | null>(null)
   const { totalPagado, saldo, estado } = calcularEstadoPago(plan?.valor_plan ?? null, pagos)
   const cPago = colorEstadoPago(estado)
@@ -544,9 +566,40 @@ function ModalAbono({ plan, pagos, onRegistrar, onAnular, onCerrar, guardando, e
                 <div key={d.label} style={{ background: 'white', borderRadius: '8px', padding: '10px 12px', border: '1px solid #eef2f7', textAlign: 'center' }}>
                   <p style={{ margin: '0 0 3px', fontSize: '11px', color: '#999', fontWeight: '600' }}>{d.label}</p>
                   <p style={{ margin: 0, fontSize: '15px', fontWeight: '700', color: d.color }}>{d.valor}</p>
+                  {d.label === 'Valor del plan' && onEditarValor && !editandoValor && (
+                    <button onClick={abrirEditarValor}
+                      style={{ marginTop: '4px', padding: '2px 8px', background: 'none', border: 'none', color: '#7c3aed', cursor: 'pointer', fontSize: '11px', fontWeight: '700' }}>
+                      ✏️ Editar valor
+                    </button>
+                  )}
                 </div>
               ))}
             </div>
+            {editandoValor && (
+              <div style={{ background: 'white', border: '1px solid #ddd6fe', borderRadius: '8px', padding: '12px', marginBottom: '10px' }}>
+                <p style={{ margin: '0 0 8px', fontSize: '12px', fontWeight: '700', color: '#6d28d9' }}>Valor acordado para este estudiante</p>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px', marginBottom: '8px' }}>
+                  <div>
+                    <label style={labelStyle}>Valor ($) *</label>
+                    <input type="number" min={1} inputMode="numeric" value={nuevoValor} onChange={e => setNuevoValor(e.target.value)} style={estiloInput} autoFocus />
+                  </div>
+                  <div>
+                    <label style={labelStyle}>Motivo (opcional)</label>
+                    <input type="text" value={motivoValor} onChange={e => setMotivoValor(e.target.value)} placeholder="Ej. Descuento hermanos" style={estiloInput} />
+                  </div>
+                </div>
+                <p style={{ margin: '0 0 8px', fontSize: '11px', color: '#64748b' }}>Solo cambia el valor de esta inscripción. Los demás estudiantes no se afectan.</p>
+                {errorValor && <p style={{ margin: '0 0 8px', fontSize: '12px', color: '#991b1b', fontWeight: '600' }}>{errorValor}</p>}
+                <div style={{ display: 'flex', gap: '8px' }}>
+                  <button onClick={guardarValor} disabled={guardandoValor}
+                    style={{ flex: 1, padding: '8px', background: '#7c3aed', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: '600', opacity: guardandoValor ? 0.6 : 1 }}>
+                    {guardandoValor ? 'Guardando...' : 'Guardar valor'}
+                  </button>
+                  <button onClick={() => setEditandoValor(false)} disabled={guardandoValor}
+                    style={{ padding: '8px 14px', background: '#f1f5f9', color: '#334155', border: 'none', borderRadius: '8px', cursor: 'pointer', fontSize: '13px' }}>Cancelar</button>
+                </div>
+              </div>
+            )}
             <div style={{ display: 'flex', justifyContent: 'center' }}>
               <span style={{ padding: '4px 16px', borderRadius: '20px', fontSize: '12px', fontWeight: '700', background: cPago.bg, color: cPago.color, border: `1px solid ${cPago.border}` }}>{estado}</span>
             </div>
@@ -1317,8 +1370,8 @@ await cargarDatosCliente(cliente)
   async function registrarAbonoTaller(formAbono: { monto: string; metodo: string; fecha: string; notas: string }) {
     if (!formAbono.monto || Number(formAbono.monto) <= 0) { setAbonoError('Ingresa un monto válido'); return }
     if (!formAbono.fecha) { setAbonoError('Selecciona una fecha'); return }
-    setAbonoGuardando(true); setAbonoError('')
     if (!formAbono.metodo) { setAbonoError('Selecciona la cuenta del pago'); return }
+    setAbonoGuardando(true); setAbonoError('')
     const ins = modalAbonoTaller
     // Función única (auditada). El total pagado y el saldo los recalcula la base de datos.
     const r = await registrarPagoTaller({
@@ -2541,6 +2594,13 @@ await cargarDatosCliente(cliente)
           error={abonoError}
           guardando={abonoGuardando}
           onRegistrar={registrarAbonoTaller}
+          onEditarValor={async (v: number, nota: string) => {
+            const r = await editarValorInscripcion(modalAbonoTaller.id, v, nota)
+            if (!r.ok) return r.mensaje
+            setModalAbonoTaller((m: any) => m ? { ...m, valor_plan: v, valor_nota: nota || null } : m)
+            await cargarDatosCliente(clienteSeleccionado)
+            return null
+          }}
           onAnular={async (pagoId: string) => {
             await supabase.from('pagos').delete().eq('id', pagoId)
             const pagosActuales = (pagosTalleres[modalAbonoTaller.id] || []).filter((p: any) => p.id !== pagoId)
