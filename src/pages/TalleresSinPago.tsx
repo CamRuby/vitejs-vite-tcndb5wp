@@ -38,6 +38,7 @@ export default function TalleresSinPago({ esMovil, onCantidad }: { esMovil: bool
   const [aPagar, setAPagar]     = useState<Fila | null>(null)
   const [aValorar, setAValorar] = useState<Fila | null>(null)
   const [aviso, setAviso]       = useState('')
+  const [ultimoPago, setUltimoPago] = useState<Record<string, string>>({})
 
   useEffect(() => { cargar() }, [])
 
@@ -80,6 +81,16 @@ export default function TalleresSinPago({ esMovil, onCantidad }: { esMovil: bool
       return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib)
     }).filter((x: any) => lista.some(f => f.sedeId === x.id) || ORDEN_SEDES.some(k => normalizar(x.nombre).includes(k)))
     if (lista.some(f => f.sedeId === 'sin-sede')) ordenadas.push({ id: 'sin-sede', nombre: 'Sin sede' })
+    // Fecha del último pago de cada inscripción pendiente (se consulta en grupos de 200)
+    const ultimos: Record<string, string> = {}
+    const ids = lista.map(f => f.id)
+    for (let k = 0; k < ids.length; k += 200) {
+      const { data: pg } = await supabase.from('pagos').select('inscripcion_id, fecha').in('inscripcion_id', ids.slice(k, k + 200))
+      ;(pg || []).forEach((x: any) => {
+        if (x.inscripcion_id && (x.fecha || '') > (ultimos[x.inscripcion_id] || '')) ultimos[x.inscripcion_id] = x.fecha
+      })
+    }
+    setUltimoPago(ultimos)
     setSedes(ordenadas)
     setFilas(lista)
     onCantidad?.(lista.length)
@@ -176,7 +187,7 @@ export default function TalleresSinPago({ esMovil, onCantidad }: { esMovil: bool
                     </div>
                     <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#6b7280' }}>{f.taller} · {f.esVacacional ? 'vacacional' : `${f.numSesiones} clases`}</p>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px', gap: '8px' }}>
-                      <span style={{ fontSize: '12px', color: '#1f2937' }}>{formatPesos(f.pagado)} de {valorTxt(f)}</span>
+                      <span style={{ fontSize: '12px', color: '#1f2937' }}>{formatPesos(f.pagado)} de {valorTxt(f)}{ultimoPago[f.id] ? <span style={{ color: '#6b7280' }}> · último pago {fechaCorta(ultimoPago[f.id].slice(0, 10))}</span> : null}</span>
                       {acciones(f)}
                     </div>
                   </div>
@@ -189,7 +200,7 @@ export default function TalleresSinPago({ esMovil, onCantidad }: { esMovil: bool
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
                   <tr style={{ background: '#f8fafc', color: '#64748b', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.5px', position: 'sticky', top: 0 }}>
-                    {['Cliente', 'Taller', 'Periodo', 'Clases', 'Valor', 'Pagado', 'Saldo', ''].map((h, i) => (
+                    {['Cliente', 'Taller', 'Periodo', 'Clases', 'Valor', 'Pagado', 'Último pago', 'Saldo', ''].map((h, i) => (
                       <th key={h || i} style={{ padding: '8px 12px', textAlign: i >= 3 ? 'right' : 'left', fontWeight: 700, background: '#f8fafc' }}>{h}</th>
                     ))}
                   </tr>
@@ -205,10 +216,11 @@ export default function TalleresSinPago({ esMovil, onCantidad }: { esMovil: bool
                         <td style={{ padding: '8px 12px', color: '#4b5563', textAlign: 'right' }}>{f.esVacacional ? 'Vac.' : f.numSesiones}</td>
                         <td style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>{valorTxt(f)}</td>
                         <td style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap', color: f.pagado === 0 ? '#dc2626' : '#1f2937', fontWeight: 600 }}>{formatPesos(f.pagado)}</td>
+                        <td style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap', color: '#4b5563' }}>{ultimoPago[f.id] ? fechaCorta(ultimoPago[f.id].slice(0, 10)) : '—'}</td>
                         <td style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, color: COLORES.header }}>{f.valor > 0 ? formatPesos(f.valor - f.pagado) : '—'}</td>
                         <td style={{ padding: '6px 12px', textAlign: 'right' }}>{acciones(f)}</td>
                       </tr>
-                      {abierto === f.id && <tr><td colSpan={8} style={{ padding: 0 }}>{detalle(f)}</td></tr>}
+                      {abierto === f.id && <tr><td colSpan={9} style={{ padding: 0 }}>{detalle(f)}</td></tr>}
                     </Fragment>
                   ))}
                 </tbody>
