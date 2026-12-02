@@ -1,11 +1,17 @@
 // src/pages/TalleresPorTaller.tsx
 // Inicio → Talleres → "Por taller": talleres activos ordenados por su última sesión (la más reciente
 // primero) y los archivados al final, plegados. Al tocar un taller: tabla por mes con sesiones dadas,
-// ingreso, recaudado, honorarios y utilidad (cálculo en utils/utilidadTalleres). Desde el 1 jun 2026.
+// ingreso, recaudado, honorarios y utilidad (cálculo en utils/utilidadTalleres). Inscripciones vigentes desde el 1 nov 2026.
 
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 import { CORTE_PAGOS, formatPesos } from '../utils/saldoPlan'
+
+// Inicio → Talleres (dic 2026): solo inscripciones VIGENTES desde el 1 nov 2026
+// (las que terminan el 1 nov o después, o no tienen fecha de fin). Incluye las que empezaron antes.
+// Para volver a mostrar todo desde el 1 jun, cambia '2026-11-01' por '2026-06-01'.
+const CORTE_TALLERES_INICIO = '2026-11-01'
+const VIGENTES_DESDE_CORTE = `fecha_fin.gte.${CORTE_TALLERES_INICIO},fecha_fin.is.null`
 import { utilidadPorMes, totalFilas, type FilaMes } from '../utils/utilidadTalleres'
 
 const C = { header: '#6d28d9', headerBg: '#f5f3ff', border: '#ddd6fe' }
@@ -67,8 +73,8 @@ export default function TalleresPorTaller({ esMovil }: { esMovil: boolean }) {
     const hoy = new Date().toISOString().slice(0, 10)
     const [talleres, sesiones, inscripciones] = await Promise.all([
       todas(d => supabase.from('talleres').select('id, nombre, tipo, estado, dia_semana, hora, fecha_unica, fecha_fin_vacacional, profesores(nombre), salones(sedes(nombre))').order('nombre').range(d, d + 999)),
-      todas(d => supabase.from('taller_sesiones').select('taller_id, fecha, estado, honorario_valor').gte('fecha', CORTE_PAGOS).order('fecha').range(d, d + 999)),
-      todas(d => supabase.from('taller_inscripciones').select('id, taller_id, cliente_id, fecha_inicio, fecha_fin, num_sesiones, valor_plan, total_pagado, estado, clientes(nombre, nombres, apellidos)').gte('fecha_inicio', CORTE_PAGOS).order('fecha_inicio').range(d, d + 999)),
+      todas(d => supabase.from('taller_sesiones').select('taller_id, fecha, estado, honorario_valor').gte('fecha', CORTE_TALLERES_INICIO).order('fecha').range(d, d + 999)),
+      todas(d => supabase.from('taller_inscripciones').select('id, taller_id, cliente_id, fecha_inicio, fecha_fin, num_sesiones, valor_plan, total_pagado, estado, clientes(nombre, nombres, apellidos)').gte('fecha_inicio', CORTE_PAGOS).or(VIGENTES_DESDE_CORTE).order('fecha_inicio').range(d, d + 999)),
     ])
     const ids = inscripciones.map((i: any) => i.id)
     const pagos: any[] = []
@@ -86,7 +92,8 @@ export default function TalleresPorTaller({ esMovil }: { esMovil: boolean }) {
       const dadas = ses.filter((s: any) => s.estado === 'dada').map((s: any) => s.fecha)
       const ultima = dadas.length ? dadas[dadas.length - 1] : ''
       const activos = ins.filter((i: any) => i.estado === 'activo' && (!i.fecha_fin || i.fecha_fin >= hoy)).length
-      const fm = utilidadPorMes(t, ins, ses, pg)
+      // Solo meses desde el corte (las inscripciones de octubre vigentes en nov. aportan solo su parte de nov. en adelante)
+      const fm = utilidadPorMes(t, ins, ses, pg).filter(m => m.mes === 'total' || m.mes >= CORTE_TALLERES_INICIO.slice(0, 7))
       return { t, ultima, activos, filas: fm, total: totalFilas(fm), inscritos: inscritosDelTaller(ins, hoy) }
     }).filter((f: Fila) => f.filas.length > 0 || f.t.estado !== 'archivado')
     filas.sort((a, b) => (b.ultima || '').localeCompare(a.ultima || '') || a.t.nombre.localeCompare(b.t.nombre))
@@ -118,7 +125,7 @@ export default function TalleresPorTaller({ esMovil }: { esMovil: boolean }) {
           </tr>
         </thead>
         <tbody>
-          {f.filas.length === 0 && <tr><td colSpan={6} style={{ padding: '8px 10px', color: '#94a3b8' }}>Sin movimiento desde el 1 de junio</td></tr>}
+          {f.filas.length === 0 && <tr><td colSpan={6} style={{ padding: '8px 10px', color: '#94a3b8' }}>Sin movimiento desde el 1 de noviembre</td></tr>}
           {f.filas.map(m => (
             <tr key={m.mes} style={{ borderTop: '1px solid #eef2f7' }}>
               <td style={{ padding: '6px 10px', textTransform: 'capitalize' }}>{nombreMes(m.mes)}</td>
