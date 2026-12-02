@@ -1,10 +1,16 @@
 // src/pages/TalleresPorCliente.tsx
 // Inicio → Talleres → "Por cliente": se busca un cliente y se ve todo su historial de talleres
-// desde el 1 jun 2026: inscripciones (valor, pagado, saldo), sesiones con su asistencia y pagos.
+// vigentes desde el 1 nov 2026: inscripciones (valor, pagado, saldo), sesiones con su asistencia y pagos.
 
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 import { CORTE_PAGOS, formatPesos } from '../utils/saldoPlan'
+
+// Inicio → Talleres (dic 2026): solo inscripciones VIGENTES desde el 1 nov 2026
+// (las que terminan el 1 nov o después, o no tienen fecha de fin). Incluye las que empezaron antes.
+// Para volver a mostrar todo desde el 1 jun, cambia '2026-11-01' por '2026-06-01'.
+const CORTE_TALLERES_INICIO = '2026-11-01'
+const VIGENTES_DESDE_CORTE = `fecha_fin.gte.${CORTE_TALLERES_INICIO},fecha_fin.is.null`
 import { fechasDelTaller } from '../utils/utilidadTalleres'
 import { ModalValorInscripcion, ModalPagoTaller, type InscripcionResumen } from './ModalesTaller'
 
@@ -48,7 +54,7 @@ export default function TalleresPorCliente({ esMovil }: { esMovil: boolean }) {
     for (let desde = 0; ; desde += 1000) {
       const { data } = await supabase.from('taller_inscripciones')
         .select('cliente_id, fecha_fin, valor_plan, total_pagado, estado, clientes(nombre, nombres, apellidos), talleres(nombre)')
-        .gte('fecha_inicio', CORTE_PAGOS).range(desde, desde + 999)
+        .gte('fecha_inicio', CORTE_PAGOS).or(VIGENTES_DESDE_CORTE).range(desde, desde + 999)
       ;(data || []).forEach((r: any) => {
         if (!r.cliente_id) return
         const c = (mapa[r.cliente_id] ||= { id: r.cliente_id, nombre: nombreCliente(r.clientes), activos: [], valor: 0, pagado: 0, sinValor: 0, ultimaFin: '' })
@@ -71,7 +77,7 @@ export default function TalleresPorCliente({ esMovil }: { esMovil: boolean }) {
         setSel(c); setCargando(true); setAbierta(null)
     const { data } = await supabase.from('taller_inscripciones')
       .select('id, taller_id, fecha_inicio, fecha_fin, num_sesiones, valor_plan, valor_nota, total_pagado, estado, talleres(nombre, tipo, fecha_unica, dia_semana)')
-      .eq('cliente_id', c.id).gte('fecha_inicio', CORTE_PAGOS)
+      .eq('cliente_id', c.id).gte('fecha_inicio', CORTE_PAGOS).or(VIGENTES_DESDE_CORTE)
       .order('fecha_inicio', { ascending: false })
     const lista: Ins[] = (data || []).map((i: any) => ({
       id: i.id, tallerId: i.taller_id, taller: i.talleres?.nombre || '—', tallerObj: i.talleres || {},
@@ -167,7 +173,7 @@ export default function TalleresPorCliente({ esMovil }: { esMovil: boolean }) {
             <span>Saldo <b style={{ color: tot.valor - tot.pagado > 0 ? '#991b1b' : '#166534' }}>{formatPesos(Math.max(tot.valor - tot.pagado, 0))}</b></span>
             <span>{ins.length} inscripci{ins.length !== 1 ? 'ones' : 'ón'}</span>
           </div>
-          {ins.length === 0 && <p style={{ color: '#94a3b8', fontSize: '13px' }}>Sin inscripciones desde el 1 de junio.</p>}
+          {ins.length === 0 && <p style={{ color: '#94a3b8', fontSize: '13px' }}>Sin inscripciones vigentes desde el 1 de noviembre.</p>}
           {ins.map(i => {
             const fechas = fechasDelTaller(i.tallerObj, i.inicio, i.fin || i.inicio)
             const hoy = new Date().toISOString().slice(0, 10)
