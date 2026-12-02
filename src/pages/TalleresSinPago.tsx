@@ -19,7 +19,10 @@ const COLORES = { header: '#6d28d9', headerBg: '#f5f3ff', border: '#ddd6fe' }
 const ORDEN_SEDES = ['rosales', 'chico', 'tunja']
 const MESES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
-type Fila = InscripcionResumen & { clienteId: string; sedeId: string; inicio: string; fin: string; estado: string }
+type Fila = InscripcionResumen & { clienteId: string; sedeId: string; inicio: string; fin: string; estado: string; dia: string }
+
+// Día de la semana del taller con mayúscula inicial ("martes" → "Martes"). Vacacionales: sin día.
+function diaTxt(f: Fila) { return f.esVacacional || !f.dia ? '' : f.dia.charAt(0).toUpperCase() + f.dia.slice(1) }
 
 function normalizar(s: string) { return (s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '') }
 function fechaCorta(f: string) {
@@ -62,7 +65,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
     const todas: any[] = []
     for (let desde = 0; ; desde += 1000) {
       let q = supabase.from('taller_inscripciones')
-        .select('id, cliente_id, fecha_inicio, fecha_fin, num_sesiones, valor_plan, valor_nota, total_pagado, estado, talleres(nombre, tipo, fecha_unica, salones(sede_id)), clientes(nombre, nombres, apellidos)')
+        .select('id, cliente_id, fecha_inicio, fecha_fin, num_sesiones, valor_plan, valor_nota, total_pagado, estado, talleres(nombre, tipo, fecha_unica, dia_semana, salones(sede_id)), clientes(nombre, nombres, apellidos)')
       q = esVigentes
         ? q.eq('estado', 'activo').or(`fecha_fin.gte.${hoyLocal()},fecha_fin.is.null`)
         : esVencidos
@@ -91,6 +94,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
           pagado: Number(i.total_pagado || 0),
           nota: i.valor_nota || null,
           estado: i.estado,
+          dia: i.talleres?.dia_semana || '',
         }
       })
       .filter(f => esVigentes || esVencidos || f.valor <= 0 || f.pagado < f.valor)
@@ -208,7 +212,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
                       <span style={{ fontSize: '13px', fontWeight: 700, color: '#1a1a1a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.cliente}{etiquetaEstado(f.estado)}</span>
                       <span style={{ fontSize: '12px', color: '#6b7280', whiteSpace: 'nowrap' }}>{fechaCorta(f.inicio)} – {fechaCorta(f.fin)}</span>
                     </div>
-                    <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#6b7280' }}>{f.taller} · {f.esVacacional ? 'vacacional' : `${f.numSesiones} clases`}</p>
+                    <p style={{ margin: '2px 0 0', fontSize: '12px', color: '#6b7280' }}>{f.taller}{diaTxt(f) ? ` · ${diaTxt(f)}` : ''} · {f.esVacacional ? 'vacacional' : `${f.numSesiones} clases`}</p>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px', gap: '8px' }}>
                       <span style={{ fontSize: '12px', color: '#1f2937' }}>{formatPesos(f.pagado)} de {valorTxt(f)}{ultimoPago[f.id] ? <span style={{ color: '#6b7280' }}> · último pago {fechaCorta(ultimoPago[f.id].slice(0, 10))}</span> : null}</span>
                       {acciones(f)}
@@ -223,8 +227,8 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
               <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
                 <thead>
                   <tr style={{ background: '#f8fafc', color: '#64748b', fontSize: '11px', textTransform: 'uppercase', letterSpacing: '0.5px', position: 'sticky', top: 0 }}>
-                    {['Cliente', 'Taller', 'Periodo', 'Clases', 'Valor', 'Pagado', 'Último pago', 'Saldo', ''].map((h, i) => (
-                      <th key={h || i} style={{ padding: '8px 12px', textAlign: i >= 3 ? 'right' : 'left', fontWeight: 700, background: '#f8fafc' }}>{h}</th>
+                    {['Cliente', 'Taller', 'Día', 'Periodo', 'Clases', 'Valor', 'Pagado', 'Último pago', 'Saldo', ''].map((h, i) => (
+                      <th key={h || i} style={{ padding: '8px 12px', textAlign: i >= 4 ? 'right' : 'left', fontWeight: 700, background: '#f8fafc' }}>{h}</th>
                     ))}
                   </tr>
                 </thead>
@@ -235,6 +239,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
                         style={{ borderTop: '1px solid #f1f5f9', background: abierto === f.id ? COLORES.headerBg : i % 2 === 0 ? 'white' : '#fafbfc', cursor: 'pointer' }}>
                         <td style={{ padding: '8px 12px', fontWeight: 600, color: '#1a1a1a' }}>{f.cliente}{etiquetaEstado(f.estado)}</td>
                         <td style={{ padding: '8px 12px', color: '#4b5563' }}>{f.taller}{f.nota ? ' 📝' : ''}</td>
+                        <td style={{ padding: '8px 12px', color: '#4b5563', whiteSpace: 'nowrap' }}>{diaTxt(f)}</td>
                         <td style={{ padding: '8px 12px', color: '#4b5563', whiteSpace: 'nowrap' }}>{fechaCorta(f.inicio)} – {fechaCorta(f.fin)}</td>
                         <td style={{ padding: '8px 12px', color: '#4b5563', textAlign: 'right' }}>{f.esVacacional ? 'Vac.' : f.numSesiones}</td>
                         <td style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap' }}>{valorTxt(f)}</td>
@@ -243,7 +248,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
                         <td style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, color: COLORES.header }}>{f.valor > 0 ? formatPesos(f.valor - f.pagado) : '—'}</td>
                         <td style={{ padding: '6px 12px', textAlign: 'right' }}>{acciones(f)}</td>
                       </tr>
-                      {abierto === f.id && <tr><td colSpan={9} style={{ padding: 0 }}>{detalle(f)}</td></tr>}
+                      {abierto === f.id && <tr><td colSpan={10} style={{ padding: 0 }}>{detalle(f)}</td></tr>}
                     </Fragment>
                   ))}
                 </tbody>
