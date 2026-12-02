@@ -7,6 +7,7 @@ import PlanesSinPago from './PlanesSinPago'
 import PlanesSinRenovar from './PlanesSinRenovar'
 import PlanesAplazados from './PlanesAplazados'
 import TalleresInicio from './TalleresInicio'
+import ModalInasistencia from './ModalInasistencia'
 
 const DIAS_L   = ['domingo','lunes','martes','miércoles','jueves','viernes','sábado']
 const MESES_L  = ['enero','febrero','marzo','abril','mayo','junio','julio','agosto','septiembre','octubre','noviembre','diciembre']
@@ -20,6 +21,7 @@ export default function Inicio({ onNavegar }: {
 }) {
   const [esMovil, setEsMovil] = useState(() => window.innerWidth < 768)
   const [inasistenciasPendientes, setInasistenciasPendientes] = useState<any[]>([])
+  const [inasistenciaAbierta, setInasistenciaAbierta] = useState<any | null>(null)
 
   const hoy = new Date()
   const tituloFecha = `${DIAS_L[hoy.getDay()].charAt(0).toUpperCase() + DIAS_L[hoy.getDay()].slice(1)} ${hoy.getDate()} de ${MESES_L[hoy.getMonth()]}`
@@ -34,12 +36,12 @@ export default function Inicio({ onNavegar }: {
   async function cargarInasistenciasPendientes() {
     const { data } = await supabase
       .from('clases')
-      .select('id, fecha, hora, contratos(clientes(nombre, nombres, apellidos), instrumentos(nombre)), profesores(nombre), inasistencia_perdonada')
+      .select('id, fecha, hora, duracion_min, modalidad, cancelado_tarde, motivo_cancelacion, contratos(clientes(nombre, nombres, apellidos), instrumentos(nombre)), profesores(id, nombre), salones(nombre, sedes(nombre)), inasistencia_perdonada')
       .eq('estado', 'cancelada')
       .eq('cancelado_por_academia', false)
       .is('honorario_valor', null)
       .order('fecha', { ascending: false })
-      .limit(10)
+      .limit(200) // antes 10: el conteo "por resolver" quedaba corto
     setInasistenciasPendientes(data || [])
   }
 
@@ -106,7 +108,7 @@ export default function Inicio({ onNavegar }: {
       {/* Demás secciones */}
       <div style={{ display: 'grid', gridTemplateColumns: esMovil ? '1fr' : 'repeat(3, minmax(0, 1fr))', gap: esMovil ? '10px' : '16px', alignItems: 'start', gridAutoFlow: 'row dense' }}>
 
-            {/* Inasistencias pendientes (sin cambios) */}
+            {/* Inasistencias pendientes: al tocar una, se resuelve aquí mismo (ModalInasistencia) */}
             {tarjetaLista(
               'Inasistencias pendientes',
               inasistenciasPendientes.length > 0 ? `${inasistenciasPendientes.length} por resolver` : 'Al día',
@@ -119,7 +121,7 @@ export default function Inicio({ onNavegar }: {
                 const perdonada = c.inasistencia_perdonada
                 return (
                   <div key={c.id}
-                    onClick={() => onNavegar('horarios')}
+                    onClick={() => setInasistenciaAbierta(c)} title="Resolver aquí"
                     style={{ padding: '11px 20px', borderBottom: '1px solid #f8fafc', display: 'flex', justifyContent: 'space-between', alignItems: 'center', cursor: 'pointer' }}
                     onMouseEnter={e => (e.currentTarget.style.background = '#fff7ed')}
                     onMouseLeave={e => (e.currentTarget.style.background = 'white')}>
@@ -158,6 +160,12 @@ export default function Inicio({ onNavegar }: {
 
             {PROXIMAMENTE.map(proximamente)}
       </div>
+
+      {inasistenciaAbierta && (
+        <ModalInasistencia clase={inasistenciaAbierta}
+          onCerrar={() => setInasistenciaAbierta(null)}
+          onResuelta={() => { setInasistenciaAbierta(null); cargarInasistenciasPendientes() }} />
+      )}
     </div>
   )
 }
