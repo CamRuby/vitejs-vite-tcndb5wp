@@ -1,5 +1,5 @@
 // src/pages/TalleresSinPago.tsx
-// Inicio → Talleres → pestañas "Pendientes" y "Vigentes" (modo="vigentes"), por sede (Rosales, Chicó, Tunja).
+// Inicio → Talleres → pestañas "Pendientes", "Vigentes" y "Vencidos" (prop modo), por sede (Rosales, Chicó, Tunja).
 // Entran: inscripciones a talleres desde la fecha de corte (1 jun 2026), en cualquier estado,
 // sin valor o con lo pagado menor al valor acordado. Orden: de la más antigua a la más nueva.
 // Acciones: Poner/Editar valor (con motivo) y Registrar pago. Ambas auditadas.
@@ -30,15 +30,19 @@ function fechaCorta(f: string) {
 
 // modo "vigentes" (pestaña Vigentes): todas las inscripciones activas con fecha de fin hoy o después
 // (o sin fecha de fin), incluidos vacacionales, sin importar si están pagadas. Ordenadas por taller.
-function hoyLocal() {
-  const h = new Date()
+// modo "vencidos" (pestaña Vencidos): inscripciones cuya fecha de fin fue en el último mes
+// (desde el mismo día del mes anterior hasta ayer), en cualquier estado. La más reciente primero.
+function fechaLocal(h: Date) {
   return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}`
 }
+function hoyLocal() { return fechaLocal(new Date()) }
+function haceUnMes() { const h = new Date(); h.setMonth(h.getMonth() - 1); return fechaLocal(h) }
 
 export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendientes', onCambio }: {
-  esMovil: boolean; onCantidad?: (n: number) => void; modo?: 'pendientes' | 'vigentes'; onCambio?: () => void
+  esMovil: boolean; onCantidad?: (n: number) => void; modo?: 'pendientes' | 'vigentes' | 'vencidos'; onCambio?: () => void
 }) {
   const esVigentes = modo === 'vigentes'
+  const esVencidos = modo === 'vencidos'
   const [sedes, setSedes]       = useState<{ id: string; nombre: string }[]>([])
   const [filas, setFilas]       = useState<Fila[]>([])
   const [sedeSel, setSedeSel]   = useState('')
@@ -61,7 +65,9 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
         .select('id, cliente_id, fecha_inicio, fecha_fin, num_sesiones, valor_plan, valor_nota, total_pagado, estado, talleres(nombre, tipo, fecha_unica, salones(sede_id)), clientes(nombre, nombres, apellidos)')
       q = esVigentes
         ? q.eq('estado', 'activo').or(`fecha_fin.gte.${hoyLocal()},fecha_fin.is.null`)
-        : q.gte('fecha_inicio', CORTE_PAGOS).or(VIGENTES_DESDE_CORTE)
+        : esVencidos
+          ? q.gte('fecha_fin', haceUnMes()).lt('fecha_fin', hoyLocal())
+          : q.gte('fecha_inicio', CORTE_PAGOS).or(VIGENTES_DESDE_CORTE)
       const { data } = await q
         .order('fecha_inicio', { ascending: true })
         .range(desde, desde + 999)
@@ -87,7 +93,8 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
           estado: i.estado,
         }
       })
-      .filter(f => esVigentes || f.valor <= 0 || f.pagado < f.valor)
+      .filter(f => esVigentes || esVencidos || f.valor <= 0 || f.pagado < f.valor)
+    if (esVencidos) lista.sort((a, b) => b.fin.localeCompare(a.fin) || a.cliente.localeCompare(b.cliente))
     if (esVigentes) lista.sort((a, b) => a.taller.localeCompare(b.taller) || a.cliente.localeCompare(b.cliente))
     const ordenadas = [...(s || [])].sort((a: any, b: any) => {
       const ia = ORDEN_SEDES.findIndex(k => normalizar(a.nombre).includes(k))
@@ -184,13 +191,13 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
             })}
           </div>
           <div style={{ padding: '0 16px 12px', textAlign: 'left', fontSize: '13px', color: '#4b5563' }}>
-            {esVigentes && <span>{deSede.length} inscripci{deSede.length !== 1 ? 'ones' : 'ón'} vigente{deSede.length !== 1 ? 's' : ''} · </span>}
+            {(esVigentes || esVencidos) && <span>{deSede.length} inscripci{deSede.length !== 1 ? 'ones' : 'ón'} {esVigentes ? 'vigente' : 'vencida'}{deSede.length !== 1 ? 's' : ''}{esVencidos ? ` (fin entre ${fechaCorta(haceUnMes())} y ayer)` : ''} · </span>}
             Total adeudado: <b style={{ color: COLORES.header }}>{formatPesos(adeudado)}</b>
             {sinValor > 0 && <span> · {sinValor} inscripci{sinValor !== 1 ? 'ones' : 'ón'} sin valor</span>}
           </div>
 
           {deSede.length === 0 ? (
-            <p style={{ textAlign: 'center', color: '#aaa', padding: '20px', fontSize: '13px', margin: 0, borderTop: '1px solid #f1f5f9' }}>{esVigentes ? 'Sin talleres vigentes en esta sede' : '✓ Sin talleres pendientes de pago'}</p>
+            <p style={{ textAlign: 'center', color: '#aaa', padding: '20px', fontSize: '13px', margin: 0, borderTop: '1px solid #f1f5f9' }}>{esVigentes ? 'Sin talleres vigentes en esta sede' : esVencidos ? 'Sin talleres vencidos en el último mes en esta sede' : '✓ Sin talleres pendientes de pago'}</p>
           ) : esMovil ? (
             <div>
               {deSede.map((f, i) => (
