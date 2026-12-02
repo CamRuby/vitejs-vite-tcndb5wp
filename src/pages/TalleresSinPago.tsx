@@ -8,6 +8,11 @@
 import { useState, useEffect, Fragment } from 'react'
 import { supabase } from '../supabase'
 import { CORTE_PAGOS, formatPesos } from '../utils/saldoPlan'
+// Inicio → Talleres (dic 2026): solo inscripciones VIGENTES desde el 1 nov 2026
+// (las que terminan el 1 nov o después, o no tienen fecha de fin). Incluye las que empezaron antes.
+// Para volver a mostrar todo desde el 1 jun, cambia '2026-11-01' por '2026-06-01'.
+const CORTE_TALLERES_INICIO = '2026-11-01'
+const VIGENTES_DESDE_CORTE = `fecha_fin.gte.${CORTE_TALLERES_INICIO},fecha_fin.is.null`
 import { ModalValorInscripcion, ModalPagoTaller, type InscripcionResumen } from './ModalesTaller'
 
 const COLORES = { header: '#6d28d9', headerBg: '#f5f3ff', border: '#ddd6fe' }
@@ -43,7 +48,7 @@ export default function TalleresSinPago({ esMovil, onCantidad }: { esMovil: bool
     for (let desde = 0; ; desde += 1000) {
       const { data } = await supabase.from('taller_inscripciones')
         .select('id, cliente_id, fecha_inicio, fecha_fin, num_sesiones, valor_plan, valor_nota, total_pagado, estado, talleres(nombre, tipo, fecha_unica, salones(sede_id)), clientes(nombre, nombres, apellidos)')
-        .gte('fecha_inicio', CORTE_PAGOS)
+        .gte('fecha_inicio', CORTE_PAGOS).or(VIGENTES_DESDE_CORTE)
         .order('fecha_inicio', { ascending: true })
         .range(desde, desde + 999)
       todas.push(...(data || []))
