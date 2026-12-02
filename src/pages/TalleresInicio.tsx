@@ -1,6 +1,7 @@
 // src/pages/TalleresInicio.tsx
 // Inicio → Talleres, con 3 pestañas (todo desde el 1 jun 2026):
 //   1. Pendientes  → inscripciones con saldo o sin valor (TalleresSinPago)
+//   1c. Vencidos   → inscripciones con fecha de fin en el último mes (TalleresSinPago modo="vencidos")
 //   1b. Vigentes   → todas las inscripciones activas vigentes hoy, incl. vacacionales (TalleresSinPago modo="vigentes")
 //   2. Por cliente → historial de un cliente: inscripciones, sesiones y pagos
 //   3. Por taller  → talleres por última sesión; utilidad por mes (utils/utilidadTalleres)
@@ -13,7 +14,7 @@ import TalleresPorTaller from './TalleresPorTaller'
 
 export const COLORES_TALLER = { header: '#6d28d9', headerBg: '#f5f3ff', border: '#ddd6fe' }
 
-type Pestana = 'pendientes' | 'vigentes' | 'cliente' | 'taller'
+type Pestana = 'pendientes' | 'vigentes' | 'vencidos' | 'cliente' | 'taller'
 
 export default function TalleresInicio({ esMovil }: { esMovil: boolean }) {
   const [pestana, setPestana] = useState<Pestana>('pendientes')
@@ -23,6 +24,7 @@ export default function TalleresInicio({ esMovil }: { esMovil: boolean }) {
   const tabs: { id: Pestana; txt: string }[] = [
     { id: 'pendientes', txt: 'Pendientes' },
     { id: 'vigentes', txt: 'Vigentes' },
+    { id: 'vencidos', txt: 'Vencidos' },
     { id: 'cliente', txt: 'Por cliente' },
     { id: 'taller', txt: 'Por taller' },
   ]
@@ -46,6 +48,7 @@ export default function TalleresInicio({ esMovil }: { esMovil: boolean }) {
         <TalleresSinPago key={recarga} esMovil={esMovil} onCantidad={setPendientes} />
       </div>
       {pestana === 'vigentes' && <TalleresSinPago esMovil={esMovil} modo="vigentes" onCambio={() => setRecarga(r => r + 1)} />}
+      {pestana === 'vencidos' && <TalleresSinPago esMovil={esMovil} modo="vencidos" onCambio={() => setRecarga(r => r + 1)} />}
       {pestana === 'cliente' && <TalleresPorCliente esMovil={esMovil} />}
       {pestana === 'taller' && <TalleresPorTaller esMovil={esMovil} />}
     </SeccionInicio>
