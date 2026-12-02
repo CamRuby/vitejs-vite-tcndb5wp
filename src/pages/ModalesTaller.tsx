@@ -145,7 +145,7 @@ export function ModalPagoTaller({ ins, color = '#7c3aed', onCerrar, onGuardado }
 
 // ── Renovar inscripción ─────────────────────────────────────────────────────
 // Igual que "Renovar taller" en Clientes, pero dejando elegir la fecha de inicio y el valor.
-// Crea la inscripción nueva (activa, sin pagos → aparece en Pendientes y Vigentes) y archiva la vencida.
+// Crea la inscripción nueva (activa, sin pagos → aparece en Con deuda y Vigentes) y archiva la vencida.
 
 function fechaISO(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -202,7 +202,7 @@ export function ModalRenovarTaller({ ins, color = '#7c3aed', onCerrar, onGuardad
       cliente: ins.cliente, taller: ins.taller, nueva_inscripcion: creada?.id, fecha_inicio: inicio, fecha_fin: fin, valor: v, origen: 'Inicio → Vencidos',
     })
     setGuardando(false)
-    onGuardado(`✓ Inscripción renovada. Ya aparece en Pendientes.`)
+    onGuardado(`✓ Inscripción renovada. Ya aparece en Con deuda.`)
   }
 
   return (
