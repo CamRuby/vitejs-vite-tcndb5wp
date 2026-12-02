@@ -1,5 +1,5 @@
 // src/pages/TalleresSinPago.tsx
-// Inicio → Talleres → pestañas "Pendientes", "Vigentes" y "Vencidos" (prop modo), por sede (Rosales, Chicó, Tunja).
+// Inicio → Talleres → pestañas "Con deuda" (antes "Pendientes"), "Vigentes" y "Vencidos" (prop modo), por sede (Rosales, Chicó, Tunja).
 // Entran: inscripciones a talleres desde la fecha de corte (1 jun 2026), en cualquier estado,
 // sin valor o con lo pagado menor al valor acordado. Orden: de la más antigua a la más nueva.
 // Acciones: Poner/Editar valor (con motivo) y Registrar pago. Ambas auditadas.
@@ -8,6 +8,7 @@
 import { useState, useEffect, Fragment } from 'react'
 import { supabase } from '../supabase'
 import { CORTE_PAGOS, formatPesos } from '../utils/saldoPlan'
+import { fechasDelTaller } from '../utils/utilidadTalleres'
 // Inicio → Talleres (dic 2026): solo inscripciones VIGENTES desde el 1 nov 2026
 // (las que terminan el 1 nov o después, o no tienen fecha de fin). Incluye las que empezaron antes.
 // Para volver a mostrar todo desde el 1 jun, cambia '2026-11-01' por '2026-06-01'.
@@ -19,7 +20,7 @@ const COLORES = { header: '#6d28d9', headerBg: '#f5f3ff', border: '#ddd6fe' }
 const ORDEN_SEDES = ['rosales', 'chico', 'tunja']
 const MESES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
-type Fila = InscripcionResumen & { clienteId: string; sedeId: string; inicio: string; fin: string; estado: string; dia: string; tallerId: string }
+type Fila = InscripcionResumen & { clienteId: string; sedeId: string; inicio: string; fin: string; estado: string; dia: string; tallerId: string; tallerObj: any }
 
 // Día de la semana del taller con mayúscula inicial ("martes" → "Martes"). Vacacionales: sin día.
 function diaTxt(f: Fila) { return f.esVacacional || !f.dia ? '' : f.dia.charAt(0).toUpperCase() + f.dia.slice(1) }
@@ -55,6 +56,8 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
   const [aPagar, setAPagar]     = useState<Fila | null>(null)
   const [aValorar, setAValorar] = useState<Fila | null>(null)
   const [aRenovar, setARenovar] = useState<Fila | null>(null)
+  // Sesiones de la inscripción abierta: asistencia por fecha y fechas en que el taller se dictó
+  const [sesiones, setSesiones] = useState<Record<string, { asis: Record<string, boolean>; dadas: string[] }>>({})
   const [aviso, setAviso]       = useState('')
   const [ultimoPago, setUltimoPago] = useState<Record<string, string>>({})
 
@@ -97,6 +100,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
           estado: i.estado,
           dia: i.talleres?.dia_semana || '',
           tallerId: i.taller_id,
+          tallerObj: { tipo: i.talleres?.tipo, fecha_unica: i.talleres?.fecha_unica, dia_semana: i.talleres?.dia_semana },
         }
       })
       .filter(f => esVigentes || esVencidos || f.valor <= 0 || f.pagado < f.valor)
@@ -137,12 +141,23 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
     setCargando(false)
   }
 
-  async function alternar(id: string) {
+  async function alternar(f: Fila) {
+    const id = f.id
     if (abierto === id) { setAbierto(null); return }
     setAbierto(id)
     if (!pagos[id]) {
       const { data } = await supabase.from('pagos').select('id, fecha, monto, metodo, notas').eq('inscripcion_id', id).order('fecha')
       setPagos(p => ({ ...p, [id]: data || [] }))
+    }
+    if (!sesiones[id]) {
+      const [as, se] = await Promise.all([
+        supabase.from('taller_asistencias').select('asistio, taller_sesiones(fecha)').eq('inscripcion_id', id),
+        f.inicio ? supabase.from('taller_sesiones').select('fecha').eq('taller_id', f.tallerId).eq('estado', 'dada')
+          .gte('fecha', f.inicio).lte('fecha', f.fin || f.inicio) : Promise.resolve({ data: [] as any[] }),
+      ])
+      const asis: Record<string, boolean> = {}
+      ;(as.data || []).forEach((a: any) => { const fe = a.taller_sesiones?.fecha; if (fe) asis[fe] = !!a.asistio })
+      setSesiones(m => ({ ...m, [id]: { asis, dadas: (se.data || []).map((x: any) => x.fecha) } }))
     }
   }
 
@@ -180,8 +195,24 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
         : <>{boton('Editar valor', () => setAValorar(f))}{boton('Registrar pago', () => setAPagar(f), true)}</>}
     </div>
   )
-  const detalle = (f: Fila) => (
+  // Fechas del taller dentro del periodo de la inscripción, con su asistencia (misma regla que "Por cliente")
+  const listaSesiones = (f: Fila) => {
+    const info = sesiones[f.id]
+    if (!info) return <p style={{ margin: 0 }}>Cargando sesiones…</p>
+    const fechas = fechasDelTaller(f.tallerObj, f.inicio, f.fin || f.inicio)
+    if (fechas.length === 0) return <p style={{ margin: 0 }}>—</p>
+    const hoy = hoyLocal()
+    return fechas.map(fe => {
+      const a = info.asis[fe]
+      const st = a === true ? ['✓ Asistió', '#166534'] : a === false ? ['✗ No asistió', '#991b1b']
+        : fe > hoy ? ['Programada', '#94a3b8'] : info.dadas.includes(fe) ? ['— Sin registro', '#64748b'] : ['No registrada', '#b45309']
+      return <p key={fe} style={{ margin: '2px 0', whiteSpace: 'nowrap' }}>{fechaCorta(fe)} · <span style={{ color: st[1], fontWeight: 600 }}>{st[0]}</span></p>
+    })
+  }
+  const detalle = (f: Fila, conSesiones = false) => (
     <div style={{ padding: '10px 16px', background: '#faf5ff', borderTop: '1px solid #ede9fe', textAlign: 'left', fontSize: '12px', color: '#4b5563' }}>
+      {conSesiones && <div style={{ marginBottom: '8px' }}><p style={{ margin: '0 0 2px', fontWeight: 700, color: '#374151' }}>Sesiones</p>{listaSesiones(f)}</div>}
+      {conSesiones && <p style={{ margin: '0 0 2px', fontWeight: 700, color: '#374151' }}>Pagos</p>}
       {f.nota && <p style={{ margin: '0 0 6px' }}>📝 {f.nota}</p>}
       {!pagos[f.id] ? <p style={{ margin: 0 }}>Cargando pagos…</p>
         : pagos[f.id].length === 0 ? <p style={{ margin: 0, fontStyle: 'italic' }}>Sin pagos registrados</p>
@@ -217,12 +248,12 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
           </div>
 
           {deSede.length === 0 ? (
-            <p style={{ textAlign: 'center', color: '#aaa', padding: '20px', fontSize: '13px', margin: 0, borderTop: '1px solid #f1f5f9' }}>{esVigentes ? 'Sin talleres vigentes en esta sede' : esVencidos ? 'Sin talleres vencidos en el último mes en esta sede' : '✓ Sin talleres pendientes de pago'}</p>
+            <p style={{ textAlign: 'center', color: '#aaa', padding: '20px', fontSize: '13px', margin: 0, borderTop: '1px solid #f1f5f9' }}>{esVigentes ? 'Sin talleres vigentes en esta sede' : esVencidos ? 'Sin talleres vencidos en el último mes en esta sede' : '✓ Sin talleres con deuda'}</p>
           ) : esMovil ? (
             <div>
               {deSede.map((f, i) => (
                 <div key={f.id} style={{ borderTop: '1px solid #f1f5f9' }}>
-                  <div onClick={() => alternar(f.id)}
+                  <div onClick={() => alternar(f)}
                     style={{ padding: '10px 16px', background: abierto === f.id ? COLORES.headerBg : i % 2 === 0 ? 'white' : '#fafbfc', textAlign: 'left', cursor: 'pointer' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px', alignItems: 'baseline' }}>
                       <span style={{ fontSize: '13px', fontWeight: 700, color: '#1a1a1a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{f.cliente}{etiquetaEstado(f.estado)}</span>
@@ -234,7 +265,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
                       {acciones(f)}
                     </div>
                   </div>
-                  {abierto === f.id && detalle(f)}
+                  {abierto === f.id && detalle(f, true)}
                 </div>
               ))}
             </div>
@@ -251,7 +282,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
                 <tbody>
                   {deSede.map((f, i) => (
                     <Fragment key={f.id}>
-                      <tr onClick={() => alternar(f.id)} title="Ver pagos"
+                      <tr onClick={() => alternar(f)} title="Ver sesiones y pagos"
                         style={{ borderTop: '1px solid #f1f5f9', background: abierto === f.id ? COLORES.headerBg : i % 2 === 0 ? 'white' : '#fafbfc', cursor: 'pointer' }}>
                         <td style={{ padding: '8px 12px', fontWeight: 600, color: '#1a1a1a' }}>{f.cliente}{etiquetaEstado(f.estado)}</td>
                         <td style={{ padding: '8px 12px', color: '#4b5563' }}>{f.taller}{f.nota ? ' 📝' : ''}</td>
@@ -264,7 +295,13 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
                         <td style={{ padding: '8px 12px', textAlign: 'right', whiteSpace: 'nowrap', fontWeight: 700, color: COLORES.header }}>{f.valor > 0 ? formatPesos(f.valor - f.pagado) : '—'}</td>
                         <td style={{ padding: '6px 12px', textAlign: 'right' }}>{acciones(f)}</td>
                       </tr>
-                      {abierto === f.id && <tr><td colSpan={10} style={{ padding: 0 }}>{detalle(f)}</td></tr>}
+                      {abierto === f.id && (
+                        <tr style={{ background: '#faf5ff' }}>
+                          <td colSpan={3} style={{ padding: 0, verticalAlign: 'top' }}>{detalle(f)}</td>
+                          <td style={{ padding: '10px 12px', verticalAlign: 'top', fontSize: '12px', color: '#4b5563', borderTop: '1px solid #ede9fe' }}>{listaSesiones(f)}</td>
+                          <td colSpan={6} style={{ borderTop: '1px solid #ede9fe' }} />
+                        </tr>
+                      )}
                     </Fragment>
                   ))}
                 </tbody>
