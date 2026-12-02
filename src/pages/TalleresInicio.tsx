@@ -1,6 +1,6 @@
 // src/pages/TalleresInicio.tsx
 // Inicio → Talleres, con 3 pestañas (todo desde el 1 jun 2026):
-//   1. Pendientes  → inscripciones con saldo o sin valor (TalleresSinPago)
+//   1. Con deuda (id interno 'pendientes') → inscripciones con saldo o sin valor (TalleresSinPago)
 //   1c. Vencidos   → inscripciones con fecha de fin en el último mes (TalleresSinPago modo="vencidos")
 //   1b. Vigentes   → todas las inscripciones activas vigentes hoy, incl. vacacionales (TalleresSinPago modo="vigentes")
 //   2. Por cliente → historial de un cliente: inscripciones, sesiones y pagos
@@ -22,14 +22,14 @@ export default function TalleresInicio({ esMovil }: { esMovil: boolean }) {
   const [recarga, setRecarga] = useState(0) // al pagar/valorar en Vigentes, se recarga Pendientes
   const C = COLORES_TALLER
   const tabs: { id: Pestana; txt: string }[] = [
-    { id: 'pendientes', txt: 'Pendientes' },
+    { id: 'pendientes', txt: 'Con deuda' },
     { id: 'vigentes', txt: 'Vigentes' },
     { id: 'vencidos', txt: 'Vencidos' },
     { id: 'cliente', txt: 'Por cliente' },
     { id: 'taller', txt: 'Por taller' },
   ]
   return (
-    <SeccionInicio titulo="Talleres" subtitulo={pendientes !== null ? `${pendientes} pendiente${pendientes !== 1 ? 's' : ''} de pago` : undefined}
+    <SeccionInicio titulo="Talleres" subtitulo={pendientes !== null ? `${pendientes} con deuda` : undefined}
       colores={C} esMovil={esMovil} anchoCompleto cantidad={pendientes}>
       <div style={{ display: 'flex', gap: '4px', padding: '10px 16px 0', borderBottom: `1px solid ${C.border}` }}>
         {tabs.map(t => {
