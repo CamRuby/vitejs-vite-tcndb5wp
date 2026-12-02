@@ -13,13 +13,13 @@ import { CORTE_PAGOS, formatPesos } from '../utils/saldoPlan'
 // Para volver a mostrar todo desde el 1 jun, cambia '2026-11-01' por '2026-06-01'.
 const CORTE_TALLERES_INICIO = '2026-11-01'
 const VIGENTES_DESDE_CORTE = `fecha_fin.gte.${CORTE_TALLERES_INICIO},fecha_fin.is.null`
-import { ModalValorInscripcion, ModalPagoTaller, type InscripcionResumen } from './ModalesTaller'
+import { ModalValorInscripcion, ModalPagoTaller, ModalRenovarTaller, type InscripcionResumen } from './ModalesTaller'
 
 const COLORES = { header: '#6d28d9', headerBg: '#f5f3ff', border: '#ddd6fe' }
 const ORDEN_SEDES = ['rosales', 'chico', 'tunja']
 const MESES_CORTO = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']
 
-type Fila = InscripcionResumen & { clienteId: string; sedeId: string; inicio: string; fin: string; estado: string; dia: string }
+type Fila = InscripcionResumen & { clienteId: string; sedeId: string; inicio: string; fin: string; estado: string; dia: string; tallerId: string }
 
 // Día de la semana del taller con mayúscula inicial ("martes" → "Martes"). Vacacionales: sin día.
 function diaTxt(f: Fila) { return f.esVacacional || !f.dia ? '' : f.dia.charAt(0).toUpperCase() + f.dia.slice(1) }
@@ -54,6 +54,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
   const [pagos, setPagos]       = useState<Record<string, any[]>>({})
   const [aPagar, setAPagar]     = useState<Fila | null>(null)
   const [aValorar, setAValorar] = useState<Fila | null>(null)
+  const [aRenovar, setARenovar] = useState<Fila | null>(null)
   const [aviso, setAviso]       = useState('')
   const [ultimoPago, setUltimoPago] = useState<Record<string, string>>({})
 
@@ -65,7 +66,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
     const todas: any[] = []
     for (let desde = 0; ; desde += 1000) {
       let q = supabase.from('taller_inscripciones')
-        .select('id, cliente_id, fecha_inicio, fecha_fin, num_sesiones, valor_plan, valor_nota, total_pagado, estado, talleres(nombre, tipo, fecha_unica, dia_semana, salones(sede_id)), clientes(nombre, nombres, apellidos)')
+        .select('id, cliente_id, taller_id, fecha_inicio, fecha_fin, num_sesiones, valor_plan, valor_nota, total_pagado, estado, talleres(nombre, tipo, fecha_unica, dia_semana, salones(sede_id)), clientes(nombre, nombres, apellidos)')
       q = esVigentes
         ? q.eq('estado', 'activo').or(`fecha_fin.gte.${hoyLocal()},fecha_fin.is.null`)
         : esVencidos
@@ -77,7 +78,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
       todas.push(...(data || []))
       if (!data || data.length < 1000) break
     }
-    const lista: Fila[] = todas
+    let lista: Fila[] = todas
       .map((i: any) => {
         const cl = i.clientes
         return {
@@ -95,9 +96,21 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
           nota: i.valor_nota || null,
           estado: i.estado,
           dia: i.talleres?.dia_semana || '',
+          tallerId: i.taller_id,
         }
       })
       .filter(f => esVigentes || esVencidos || f.valor <= 0 || f.pagado < f.valor)
+    if (esVencidos) {
+      // Ocultar los que ya se renovaron (el cliente tiene una inscripción más nueva en el mismo taller)
+      const clientesIds = [...new Set(lista.map(f => f.clienteId).filter(Boolean))]
+      const otras: any[] = []
+      for (let k = 0; k < clientesIds.length; k += 200) {
+        const { data: o } = await supabase.from('taller_inscripciones').select('id, cliente_id, taller_id, fecha_inicio').in('cliente_id', clientesIds.slice(k, k + 200))
+        otras.push(...(o || []))
+      }
+      const renovada = (f: Fila) => otras.some(o => o.id !== f.id && o.cliente_id === f.clienteId && o.taller_id === f.tallerId && (o.fecha_inicio || '') > f.inicio)
+      lista = lista.filter(f => !renovada(f))
+    }
     if (esVencidos) lista.sort((a, b) => b.fin.localeCompare(a.fin) || a.cliente.localeCompare(b.cliente))
     if (esVigentes) lista.sort((a, b) => a.taller.localeCompare(b.taller) || a.cliente.localeCompare(b.cliente))
     const ordenadas = [...(s || [])].sort((a: any, b: any) => {
@@ -134,7 +147,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
   }
 
   function listo(mensaje: string) {
-    setAPagar(null); setAValorar(null)
+    setAPagar(null); setAValorar(null); setARenovar(null)
     setAviso(mensaje); setTimeout(() => setAviso(''), 2500)
     cargar(true)
     onCambio?.()
@@ -157,7 +170,10 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
       {texto}
     </button>
   )
-  const acciones = (f: Fila) => (
+  // Vigentes: solo consulta (sin botones). Vencidos: solo "Renovar" (no aplica a vacacionales).
+  const acciones = (f: Fila) => esVigentes ? null : esVencidos ? (
+    f.esVacacional ? null : <div style={{ display: 'flex', justifyContent: 'flex-end' }}>{boton('🔄 Renovar', () => setARenovar(f), true)}</div>
+  ) : (
     <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
       {f.valor <= 0
         ? boton('Poner valor', () => setAValorar(f), true)
@@ -259,6 +275,7 @@ export default function TalleresSinPago({ esMovil, onCantidad, modo = 'pendiente
       )}
 
       {aValorar && <ModalValorInscripcion ins={aValorar} color={COLORES.header} onCerrar={() => setAValorar(null)} onGuardado={listo} />}
+      {aRenovar && <ModalRenovarTaller ins={aRenovar} color={COLORES.header} onCerrar={() => setARenovar(null)} onGuardado={listo} />}
       {aPagar && <ModalPagoTaller ins={aPagar} color={COLORES.header} onCerrar={() => setAPagar(null)} onGuardado={listo} />}
 
       {aviso && (
