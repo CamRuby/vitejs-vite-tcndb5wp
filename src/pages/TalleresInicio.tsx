@@ -1,6 +1,7 @@
 // src/pages/TalleresInicio.tsx
 // Inicio → Talleres, con 3 pestañas (todo desde el 1 jun 2026):
 //   1. Pendientes  → inscripciones con saldo o sin valor (TalleresSinPago)
+//   1b. Vigentes   → todas las inscripciones activas vigentes hoy, incl. vacacionales (TalleresSinPago modo="vigentes")
 //   2. Por cliente → historial de un cliente: inscripciones, sesiones y pagos
 //   3. Por taller  → talleres por última sesión; utilidad por mes (utils/utilidadTalleres)
 
@@ -12,14 +13,16 @@ import TalleresPorTaller from './TalleresPorTaller'
 
 export const COLORES_TALLER = { header: '#6d28d9', headerBg: '#f5f3ff', border: '#ddd6fe' }
 
-type Pestana = 'pendientes' | 'cliente' | 'taller'
+type Pestana = 'pendientes' | 'vigentes' | 'cliente' | 'taller'
 
 export default function TalleresInicio({ esMovil }: { esMovil: boolean }) {
   const [pestana, setPestana] = useState<Pestana>('pendientes')
   const [pendientes, setPendientes] = useState<number | null>(null)
+  const [recarga, setRecarga] = useState(0) // al pagar/valorar en Vigentes, se recarga Pendientes
   const C = COLORES_TALLER
   const tabs: { id: Pestana; txt: string }[] = [
     { id: 'pendientes', txt: 'Pendientes' },
+    { id: 'vigentes', txt: 'Vigentes' },
     { id: 'cliente', txt: 'Por cliente' },
     { id: 'taller', txt: 'Por taller' },
   ]
@@ -40,8 +43,9 @@ export default function TalleresInicio({ esMovil }: { esMovil: boolean }) {
       </div>
       {/* Pendientes se mantiene montada para conservar el conteo */}
       <div style={{ display: pestana === 'pendientes' ? 'block' : 'none' }}>
-        <TalleresSinPago esMovil={esMovil} onCantidad={setPendientes} />
+        <TalleresSinPago key={recarga} esMovil={esMovil} onCantidad={setPendientes} />
       </div>
+      {pestana === 'vigentes' && <TalleresSinPago esMovil={esMovil} modo="vigentes" onCambio={() => setRecarga(r => r + 1)} />}
       {pestana === 'cliente' && <TalleresPorCliente esMovil={esMovil} />}
       {pestana === 'taller' && <TalleresPorTaller esMovil={esMovil} />}
     </SeccionInicio>
