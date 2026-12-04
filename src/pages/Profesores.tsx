@@ -715,7 +715,7 @@ const dadas = clases.filter(c => c.estado === 'dada')
                     <div>
                       <label style={lS}>Categoría</label>
                       <select value={pagoConcepto} onChange={e => { setPagoConcepto(e.target.value); setApoyoOk(''); setApoyoErr('') }} style={fS}>
-                        {['Apoyo a concierto', 'Alquiler instrumento', 'Transporte', 'Otro'].map(c => <option key={c} value={c}>{c}</option>)}
+                        {['Apoyo a concierto', 'Alquiler instrumento', 'Transporte', 'Clases convenio técnico', 'Pendiente pago mes anterior', 'Otro'].map(c => <option key={c} value={c}>{c}</option>)}
                       </select>
                     </div>
                     <div>
