@@ -2607,7 +2607,7 @@ if (editEstado === 'dada' && claseEditando.estado !== 'dada' && honorarioCalcula
         <p style={{ margin: '0 0 8px', fontSize: '13px', fontWeight: '600', color: '#374151' }}>Honorario al profesor:</p>
         {tarifaBase > 0 ? (
           <div style={{ display: 'flex', gap: '8px' }}>
-            {[50, 100].map(pct => (
+            {[0, 50, 100].map(pct => (
               <button key={pct} type="button"
                 onClick={() => setHonorarioCancelacion(Math.round(tarifaBase * pct / 100))}
                 style={{ flex: 1, padding: '8px', borderRadius: '8px', cursor: 'pointer', fontSize: '13px', fontWeight: '600',
@@ -2690,7 +2690,7 @@ if (editEstado === 'dada' && claseEditando.estado !== 'dada' && honorarioCalcula
       <div style={{ borderTop: '1px solid #fed7aa', paddingTop: '10px' }}>
         <p style={{ margin: '0 0 8px', fontSize: '12px', fontWeight: '700', color: '#c2410c' }}>💰 Honorario pendiente — selecciona:</p>
         <div style={{ display: 'flex', gap: '8px' }}>
-          {[50, 100].map(pct => {
+          {[0, 50, 100].map(pct => {
             const base = tarifaBase || 0
             const valor = base > 0 ? Math.round(base * pct / 100) : 0
             return (
