@@ -7,6 +7,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 import { auditar } from '../auditoria'
+import { resolverInasistenciaATiempo } from '../utils/inasistencias'
 
 const fondo = { position: 'fixed' as const, inset: 0, background: 'rgba(0,0,0,0.4)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '16px' }
 const caja = { background: 'white', borderRadius: '16px', padding: '20px', width: '100%', maxWidth: '400px', maxHeight: '90vh', overflowY: 'auto' as const, boxShadow: '0 10px 30px rgba(0,0,0,0.2)', textAlign: 'left' as const }
@@ -76,8 +77,15 @@ export default function ModalInasistencia({ clase, onCerrar, onResuelta }: {
 
   async function resolver(pct: number) {
     if (!tarifa && pct !== 0) return
-    const valor = Math.round(tarifa * pct / 100)
+    const valor = Math.round((tarifa || 0) * pct / 100)
     setGuardando(true); setError('')
+    // 0% = en realidad canceló a tiempo: tampoco le cuenta al cliente
+    if (pct === 0) {
+      const err = await resolverInasistenciaATiempo(clase.id, 'Inicio', { cliente: nombreC, fecha: clase.fecha, profesor: clase.profesores?.nombre || '—' })
+      setGuardando(false)
+      if (err) { setError(err); if (err.includes('otra persona')) onResuelta(); return }
+      onResuelta(); return
+    }
     // Solo se guarda si sigue pendiente (evita pisar lo que otra persona ya resolvió)
     const { data, error: e } = await supabase.from('clases').update({ honorario_valor: valor })
       .eq('id', clase.id).is('honorario_valor', null).select('id')
@@ -166,7 +174,8 @@ export default function ModalInasistencia({ clase, onCerrar, onResuelta }: {
           </p>
         )}
         <p style={{ margin: '8px 0 12px', fontSize: '11px', color: '#64748b' }}>
-          La clase sigue contando en el plan del cliente. Para perdonársela, marca como cortesía su siguiente clase dada (en Horarios).
+          <b>0%</b> = en realidad canceló a tiempo: no se le paga al profesor y al cliente no le cuenta la clase.<br />
+          <b>50% / 100%</b> = la clase sí cuenta en el plan del cliente. Para perdonársela, marca como cortesía su siguiente clase dada (en Horarios).
         </p>
         {error && <p style={{ margin: '0 0 12px', fontSize: '13px', color: '#991b1b', fontWeight: 600 }}>{error}</p>}
         <button disabled={guardando} onClick={onCerrar}
