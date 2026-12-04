@@ -108,7 +108,8 @@ export default function ProfesorApp({ rol }: { rol?: string | null }) {
   const [vista, setVista]                 = useState<'hoy' | 'historial'>('hoy')
   const [clases, setClases]               = useState<any[]>([])
   const [cargandoClases, setCargandoClases] = useState(false)
-  const [apoyoConcierto, setApoyoConcierto] = useState(0)
+  const [apoyoConcierto, setApoyoConcierto] = useState(0)   // total de pagos adicionales del mes (cualquier categoría)
+  const [apoyoRegistros, setApoyoRegistros] = useState<{ concepto: string; descripcion: string | null; valor: number }[]>([])
   const [tarifas, setTarifas]             = useState<any[]>([])
   const [mes, setMes]                     = useState(() => {
     const h = new Date()
@@ -259,9 +260,10 @@ export default function ProfesorApp({ rol }: { rol?: string | null }) {
         .select('id, nombre, dia_semana, hora, duracion_min, fecha_unica, fecha_fin_vacacional, salones(nombre, sedes(nombre))')
         .eq('profesor_id', profesor.id),
       supabase.from('profesor_pagos_adicionales')
-        .select('valor').eq('profesor_id', profesor.id).eq('mes', mesStr)
+        .select('concepto, descripcion, valor').eq('profesor_id', profesor.id).eq('mes', mesStr)
     ])
     setApoyoConcierto((apoyo.data || []).reduce((s: number, a: any) => s + Number(a.valor || 0), 0))
+    setApoyoRegistros((apoyo.data || []).map((a: any) => ({ concepto: a.concepto || 'Pago adicional', descripcion: a.descripcion || null, valor: Number(a.valor || 0) })))
     const mesT = `${hoy.getFullYear()}-${String(hoy.getMonth()+1).padStart(2,'0')}-01`
     const ids = (talleresData || []).map((t: any) => t.id)
     let talleresConfirmados: any[] = []
@@ -492,8 +494,9 @@ export default function ProfesorApp({ rol }: { rol?: string | null }) {
     setClases(merged)
     // Cargar pagos adicionales del mes del historial
     const { data: apoyoData } = await supabase.from('profesor_pagos_adicionales')
-      .select('valor').eq('profesor_id', profesor.id).eq('mes', mes)
+      .select('concepto, descripcion, valor').eq('profesor_id', profesor.id).eq('mes', mes)
     setApoyoConcierto((apoyoData || []).reduce((s: number, a: any) => s + Number(a.valor || 0), 0))
+    setApoyoRegistros((apoyoData || []).map((a: any) => ({ concepto: a.concepto || 'Pago adicional', descripcion: a.descripcion || null, valor: Number(a.valor || 0) })))
     setCargandoClases(false)
   }
 
@@ -773,11 +776,11 @@ clasesDadas.forEach(c => {
           text: `${primerDia} al ${ultimoDiaLabel} del año ${anio}.`,
           fontSize: 10, bold: true, alignment: 'center', margin: [0,0,0,16]
         },
-        ...(apoyoConcierto > 0 ? [{
-          table: { widths: ['*', 80], body: [[
-            { text: 'Apoyo a concierto', fontSize: 9, bold: true, color: '#7c3aed' },
-            { text: `$${apoyoConcierto.toLocaleString('es-CO')}`, fontSize: 9, bold: true, alignment: 'right', color: '#7c3aed' }
-          ]] },
+        ...(apoyoRegistros.length > 0 ? [{
+          table: { widths: ['*', 80], body: apoyoRegistros.map(r => [
+            { text: r.descripcion ? `${r.concepto} — ${r.descripcion}` : r.concepto, fontSize: 9, bold: true, color: '#7c3aed' },
+            { text: `$${r.valor.toLocaleString('es-CO')}`, fontSize: 9, bold: true, alignment: 'right', color: '#7c3aed' }
+          ]) },
           layout: { hLineWidth: () => 0.5, vLineWidth: () => 0, hLineColor: () => '#e0e0e0', paddingLeft: () => 5, paddingRight: () => 5, paddingTop: () => 6, paddingBottom: () => 6 },
           margin: [0, 0, 0, 12]
         }] : []),
@@ -1122,7 +1125,7 @@ clasesDadas.forEach(c => {
                     <div>
                       <p style={{ margin:0, fontSize:'11px', fontWeight:'700', color:TEAL, letterSpacing:'0.5px' }}>HONORARIOS CONFIRMADOS</p>
                       {pendientesCobro > 0 && <p style={{ margin:'3px 0 0', fontSize:'11px', color:'#c2410c', fontWeight:'600' }}>+ {pendientesCobro} inasistencia(s)</p>}
-                      {apoyoConcierto > 0 && <p style={{ margin:'3px 0 0', fontSize:'11px', color:'#7c3aed', fontWeight:'600' }}>Incl. apoyo a concierto de ${apoyoConcierto.toLocaleString('es-CO')}</p>}
+                      {apoyoConcierto > 0 && <p style={{ margin:'3px 0 0', fontSize:'11px', color:'#7c3aed', fontWeight:'600' }}>Incl. {apoyoRegistros.length === 1 ? apoyoRegistros[0].concepto.toLowerCase() : 'pagos adicionales'} de ${apoyoConcierto.toLocaleString('es-CO')}</p>}
                     </div>
                     <p style={{ margin:0, fontSize:'28px', fontWeight:'800', color:TEAL, letterSpacing:'-1px' }}>${(totalHon + apoyoConcierto).toLocaleString('es-CO')}</p>
                   </div>
