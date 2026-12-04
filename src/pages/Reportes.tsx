@@ -1085,6 +1085,13 @@ function ReporteClasesTomadasPlaceholder({ onVolver }: { onVolver: () => void })
 
 // ─── REPORTE: HONORARIOS MENSUALES PROFESORES ────────────────────────────────
 interface SedeResumen { sede_nombre: string; clases: number; minutos: number; honorario: number }
+// Pagos adicionales del profesor agrupados por categoría → [["Transporte", 50000], ...]
+function resumenExtras(regs: { concepto: string; valor: number }[] = []): [string, number][] {
+  const m: Record<string, number> = {}
+  regs.forEach(r => { m[r.concepto || 'Pago adicional'] = (m[r.concepto || 'Pago adicional'] || 0) + Number(r.valor || 0) })
+  return Object.entries(m)
+}
+
 interface ProfesorHonorario {
   profesor_id: string; nombre: string
   cc: string | null; ciudad: string | null; ciudad_cc: string | null
@@ -1795,15 +1802,18 @@ function ReporteHonorariosProfesores({ onVolver }: { onVolver: () => void }) {
                       <td key={s.id} style={{ ...tdS, textAlign: 'right', color: total > 0 ? '#16a34a' : '#d1d5db', fontWeight: total > 0 ? 700 : 400 }}>
                         {total > 0 ? (<>
                           <div>${total.toLocaleString('es-CO')}</div>
-                          {apoyo > 0 && clases > 0 && <div style={{ fontSize: '10px', color: '#7c3aed', marginTop: '1px' }}>Incl. conc. ${apoyo.toLocaleString('es-CO')}</div>}
-                          {apoyo > 0 && clases === 0 && <div style={{ fontSize: '10px', color: '#7c3aed', marginTop: '1px' }}>Solo concierto</div>}
+                          {apoyo > 0 && resumenExtras(g.apoyoRegistros.filter(r => r.sede_id === s.id)).map(([con, val]) => (
+                            <div key={con} style={{ fontSize: '10px', color: '#7c3aed', marginTop: '1px' }}>{clases === 0 ? 'Solo ' : 'Incl. '}{con.toLowerCase()} ${val.toLocaleString('es-CO')}</div>
+                          ))}
                         </>) : '—'}
                       </td>
                     )
                   })}
                   <td style={{ ...tdS, textAlign: 'right' }}>
                     <div style={{ color: '#16a34a', fontWeight: 800, fontSize: '13px' }}>${g.totalHonorario.toLocaleString('es-CO')}</div>
-                    {g.apoyoConcierto > 0 && <div style={{ color: '#7c3aed', fontSize: '10px', marginTop: '2px' }}>Incl. concierto ${g.apoyoConcierto.toLocaleString('es-CO')}</div>}
+                    {g.apoyoConcierto > 0 && resumenExtras(g.apoyoRegistros).map(([con, val]) => (
+                      <div key={con} style={{ color: '#7c3aed', fontSize: '10px', marginTop: '2px' }}>Incl. {con.toLowerCase()} ${val.toLocaleString('es-CO')}</div>
+                    ))}
                   </td>
                   <td style={{ ...tdS, textAlign: 'center' }}>
                     <input type="checkbox" checked={g.revisadoOk} onChange={e => actualizarEstado(g.profesor_id, 'revisadoOk', e.target.checked)} style={{ width: '18px', height: '18px', cursor: 'pointer', accentColor: '#7c3aed' }} />
