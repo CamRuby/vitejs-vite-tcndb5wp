@@ -79,6 +79,11 @@ function esPasado(fechaStr: string): boolean {
 function esBloqueada(clase: any): boolean {
   return clase?.estado === 'dada'
 }
+// Inasistencia resuelta con 0% (= cancelación a tiempo, honorario $0): no cuenta al cliente ni se paga → se puede borrar
+function esCeroATiempo(c: any): boolean {
+  return c?.estado === 'cancelada' && !c.cancelado_por_academia && !c.cancelado_tarde
+    && c.honorario_valor !== null && c.honorario_valor !== undefined && Number(c.honorario_valor) === 0
+}
 
 const fieldStyle: React.CSSProperties = {
   width: '100%', padding: '9px 12px', border: `1px solid ${TEAL_MID}`,
@@ -2764,7 +2769,7 @@ if (editEstado === 'dada' && claseEditando.estado !== 'dada' && honorarioCalcula
 
               {(() => {
                 const puedeAplazar = !esBloqueada(claseEditando) && ['programada', 'confirmada'].includes(claseEditando.estado) && !!claseEditando.contratos?.clientes?.id
-                const puedeBorrar = !(esBloqueada(claseEditando) || (claseEditando.estado === 'cancelada' && !claseEditando.cancelado_por_academia))
+                const puedeBorrar = !(esBloqueada(claseEditando) || (claseEditando.estado === 'cancelada' && !claseEditando.cancelado_por_academia && !esCeroATiempo(claseEditando)))
                 if (confirmarBorrar || (!puedeAplazar && !puedeBorrar)) return null
                 return (
                   <div style={{ display: 'flex', gap: '8px' }}>
@@ -2780,17 +2785,17 @@ if (editEstado === 'dada' && claseEditando.estado !== 'dada' && honorarioCalcula
                   </div>
                 )
               })()}
-                             {!(esBloqueada(claseEditando) || (claseEditando.estado === 'cancelada' && !claseEditando.cancelado_por_academia)) && (
+                             {!(esBloqueada(claseEditando) || (claseEditando.estado === 'cancelada' && !claseEditando.cancelado_por_academia && !esCeroATiempo(claseEditando))) && (
                   !confirmarBorrar ? null : (
                     <div style={{ background: '#fef2f2', border: '1px solid #fecaca', borderRadius: '10px', padding: '14px' }}>
                       <p style={{ margin: '0 0 4px', fontSize: '14px', color: '#991b1b', fontWeight: '700' }}>¿Confirmar eliminación?</p>
                       <p style={{ margin: '0 0 12px', fontSize: '12px', color: '#666' }}>
-                        {claseEditando.recurrente && claseEditando.patron_id
+                        {claseEditando.recurrente && claseEditando.patron_id && !esCeroATiempo(claseEditando)
                           ? 'Esta clase es parte de una serie recurrente.'
                           : `${claseEditando.contratos?.clientes?.nombre} · ${claseEditando.fecha} · ${claseEditando.hora?.substring(0, 5)}`}
                       </p>
                       <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap' }}>
-                        {claseEditando.recurrente && claseEditando.patron_id ? (
+                        {claseEditando.recurrente && claseEditando.patron_id && !esCeroATiempo(claseEditando) ? (
                           <>
                             <button onClick={() => borrarClase('esta')} disabled={editGuardando} style={{ flex: 1, padding: '8px', background: '#dc2626', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: '500' }}>Borrar solo esta</button>
                             <button onClick={() => borrarClase('futuras')} disabled={editGuardando} style={{ flex: 1, padding: '8px', background: '#991b1b', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: '500' }}>Borrar esta y siguientes</button>
