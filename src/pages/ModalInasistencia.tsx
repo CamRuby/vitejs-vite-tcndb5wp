@@ -1,6 +1,6 @@
 // src/pages/ModalInasistencia.tsx
 // Inicio → "Inasistencias pendientes": resolver el honorario de una inasistencia ahí mismo,
-// sin buscar la clase en Horarios. Misma regla que Horarios: 50% o 100% de la tarifa del profesor
+// sin buscar la clase en Horarios. Misma regla que Horarios: 0%, 50% o 100% de la tarifa del profesor
 // (profesor_tarifas por profesor, duración y modalidad). Queda en Auditoría.
 // Muestra la agenda del profesor ese día (clases y talleres) para saber si viajó solo por esta clase.
 
@@ -75,7 +75,7 @@ export default function ModalInasistencia({ clase, onCerrar, onResuelta }: {
   }, [clase])
 
   async function resolver(pct: number) {
-    if (!tarifa) return
+    if (!tarifa && pct !== 0) return
     const valor = Math.round(tarifa * pct / 100)
     setGuardando(true); setError('')
     // Solo se guarda si sigue pendiente (evita pisar lo que otra persona ya resolvió)
@@ -149,13 +149,9 @@ export default function ModalInasistencia({ clase, onCerrar, onResuelta }: {
 
         <p style={{ margin: '0 0 8px', fontSize: '12px', fontWeight: 700, color: NARANJA }}>💰 ¿Cuánto se le paga al profesor por esta clase?</p>
         {tarifa === null ? <p style={{ fontSize: '13px', color: '#94a3b8' }}>Cargando tarifa…</p>
-          : tarifa === 0 ? (
-            <p style={{ fontSize: '12px', color: '#991b1b', background: '#fef2f2', borderRadius: '8px', padding: '8px 10px' }}>
-              Este profesor no tiene tarifa registrada para {clase.duracion_min || '—'} min ({clase.modalidad || 'presencial'}). Regístrala en Profesores y vuelve a intentarlo.
-            </p>
-          ) : (
+          : (
             <div style={{ display: 'flex', gap: '8px', marginBottom: '4px' }}>
-              {[50, 100].map(pct => (
+              {(tarifa === 0 ? [0] : [0, 50, 100]).map(pct => (
                 <button key={pct} disabled={guardando} onClick={() => resolver(pct)}
                   style={{ flex: 1, padding: '12px 8px', borderRadius: '10px', cursor: 'pointer', fontSize: '14px', fontWeight: 700,
                     border: `2px solid ${NARANJA}`, background: pct === 100 ? NARANJA : 'white', color: pct === 100 ? 'white' : NARANJA, opacity: guardando ? 0.6 : 1 }}>
@@ -164,6 +160,11 @@ export default function ModalInasistencia({ clase, onCerrar, onResuelta }: {
               ))}
             </div>
           )}
+        {tarifa === 0 && (
+          <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#991b1b', background: '#fef2f2', borderRadius: '8px', padding: '8px 10px' }}>
+            Este profesor no tiene tarifa registrada para {clase.duracion_min || '—'} min ({clase.modalidad || 'presencial'}). Para pagar 50% o 100%, regístrala en Profesores.
+          </p>
+        )}
         <p style={{ margin: '8px 0 12px', fontSize: '11px', color: '#64748b' }}>
           La clase sigue contando en el plan del cliente. Para perdonársela, marca como cortesía su siguiente clase dada (en Horarios).
         </p>
