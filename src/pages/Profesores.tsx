@@ -439,8 +439,14 @@ export default function Profesores() {
     setClaseModal((prev: any) => prev ? { ...prev, cancelado_tarde: valor } : prev)
   }
 
+  // Inasistencia sin resolver (cancelada por el cliente, sin honorario elegido) = pendiente → $0,
+  // igual que en la cuenta de cobro de Reportes y de la app del profesor.
+  function inasistenciaPendiente(c: any) {
+    return c.estado === 'cancelada' && !c.cancelado_por_academia && (c.honorario_valor === null || c.honorario_valor === undefined) && !c.esTaller
+  }
   function getHon(c: any) {
   if (c.honorario_valor !== null && c.honorario_valor !== undefined) return Number(c.honorario_valor)
+  if (inasistenciaPendiente(c)) return 0
   if (c.esTaller) return 0
   const modalidad = (c.modalidad || 'presencial').toLowerCase()
   const exacta = tarifas.find(x => !x.taller_grupal && x.duracion_min === c.duracion_min && x.modalidad === modalidad)
@@ -900,6 +906,7 @@ const dadas = clases.filter(c => c.estado === 'dada')
                   <p style={{ margin: '2px 0 0', fontSize: '12px', color: TEAL }}>
                     Honorarios ({dadas.length} dadas{canceladasTarde.length > 0 ? ` + ${canceladasTarde.length} tarde` : ''})
                   </p>
+                  {canceladasTarde.some(inasistenciaPendiente) && <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#c2410c', fontWeight: '600' }}>{canceladasTarde.filter(inasistenciaPendiente).length} inasistencia(s) sin resolver: no se suman</p>}
                   {apoyoConciertoTotal > 0 && <p style={{ margin: '2px 0 0', fontSize: '11px', color: '#7c3aed', fontWeight: '600' }}>Incl. pagos adicionales ${apoyoConciertoTotal.toLocaleString()}</p>}
                 </div>
               </div>
@@ -954,7 +961,7 @@ const dadas = clases.filter(c => c.estado === 'dada')
                             </span>
                           </td>
                           <td style={{ ...tdS, fontWeight: '600', color: (pagarHon || c.honorario_valor) ? TEAL : '#aaa' }}>
-                            {(pagarHon || c.honorario_valor !== null) ? `$${hon.toLocaleString()}` : '—'}
+                            {inasistenciaPendiente(c) ? <span style={{ color: '#c2410c' }}>Pendiente</span> : (pagarHon || c.honorario_valor !== null) ? `$${hon.toLocaleString()}` : '—'}
                             {c.honorario_valor !== null && c.honorario_valor !== undefined && !c.esTaller && <span style={{ fontSize: '10px', color: '#f59e0b', marginLeft: '4px' }}>editado</span>}
                           </td>
                           <td style={{ ...tdS, textAlign: 'center' }}>
