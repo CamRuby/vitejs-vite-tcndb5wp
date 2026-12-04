@@ -2,6 +2,7 @@ import { useState, useEffect, useMemo, useRef } from 'react'
 import { supabase } from '../supabase'
 import { patronSinTildes } from '../utils/busqueda'
 import { auditar } from '../auditoria'
+import { resolverInasistenciaATiempo, recalcularTomadasPlan } from '../utils/inasistencias'
 import { calcularNumeracion } from '../utils/numeracionClases'
 import { hoyLocal } from '../utils/accionesPago'
 import ModalAplazar from './ModalAplazar'
@@ -1370,12 +1371,21 @@ if (editEstado === 'dada' && claseEditando.estado !== 'dada' && honorarioCalcula
           updatePayload.cancelado_por_academia = false
           updatePayload.cancelado_tarde = true
           updatePayload.honorario_valor = honorarioCancelacion
+          // 0% = en realidad fue a tiempo: no se paga al profesor y no le cuenta al cliente
+          if (Number(honorarioCancelacion) === 0) {
+            updatePayload.cancelado_tarde = false
+            updatePayload.motivo_cancelacion = 'cliente_tiempo'
+          }
         }
       }
       const { error } = await supabase.from('clases')
         .update(updatePayload)
         .eq('id', claseEditando.id)
       if (error) { setEditError('Error: ' + error.message); setEditGuardando(false); return }
+      // Cancelación tarde resuelta con 0% (= a tiempo): recalcular las clases tomadas del plan
+      if (editEstado === 'cancelada' && motivoCancelacion === 'cliente_tarde' && Number(honorarioCancelacion) === 0 && claseEditando.contratos?.id) {
+        recalcularTomadasPlan(claseEditando.contratos.id)
+      }
       // Solo cambió el estado: se pinta de inmediato en el horario; la recarga completa sigue en segundo plano
       if (!cambiaLugarOHora) {
         const { hora: _h, fecha: _f, salon_id: _s, profesor_id: _p, duracion_min: _d, ...camposEstado } = updatePayload
@@ -2696,6 +2706,15 @@ if (editEstado === 'dada' && claseEditando.estado !== 'dada' && honorarioCalcula
             return (
               <button key={pct} type="button"
                 onClick={async () => {
+                  if (pct === 0) {
+                    // 0% = en realidad canceló a tiempo: tampoco le cuenta al cliente
+                    const err = await resolverInasistenciaATiempo(claseEditando.id, 'Horarios', { cliente: claseEditando.contratos?.clientes?.nombre || '—', fecha: claseEditando.fecha, profesor: claseEditando.profesores?.nombre || '—' })
+                    if (err) { setEditError(err); return }
+                    const cambios = { honorario_valor: 0, cancelado_tarde: false, motivo_cancelacion: 'cliente_tiempo' }
+                    setClaseEditando((prev: any) => ({ ...prev, ...cambios }))
+                    setClases(prev => prev.map(c => c.id === claseEditando.id ? { ...c, ...cambios } : c))
+                    return
+                  }
                   await supabase.from('clases').update({ honorario_valor: valor }).eq('id', claseEditando.id)
                   setClaseEditando((prev: any) => ({ ...prev, honorario_valor: valor }))
                   setClases(prev => prev.map(c => c.id === claseEditando.id ? { ...c, honorario_valor: valor } : c))
