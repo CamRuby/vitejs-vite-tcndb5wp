@@ -105,6 +105,8 @@ export function honorarioClase(c: Clase, tarifas: any[]) {
 }
 
 // ── Carga ────────────────────────────────────────────────────────────────────
+// Trae todas las filas en páginas de 1000. Cada consulta va ordenada por id: sin orden fijo, la base de datos
+// puede repetir o saltarse filas entre una página y otra (eso cortaba barras de clientes).
 async function todas(q: (desde: number) => any): Promise<any[]> {
   const out: any[] = []
   for (let d = 0; ; d += 1000) {
@@ -138,16 +140,16 @@ export async function cargarConsolidado(anio: number): Promise<DatosConsolidado>
     supabase.from('sedes').select('id, nombre').order('nombre').then((r: any) => r.data || []),
     supabase.from('profesores').select('id, nombre').then((r: any) => r.data || []),
     supabase.from('profesor_tarifas').select('profesor_id, modalidad, duracion_min, valor').eq('taller_grupal', false).then((r: any) => r.data || []),
-    todas(d => supabase.from('clases').select('contrato_id').gte('fecha', desde).lte('fecha', hasta).range(d, d + 999)),
-    todas(d => supabase.from('contratos').select(SELECT_PLAN).gte('fecha_inicio', desde).lte('fecha_inicio', hasta).range(d, d + 999)),
-    todas(d => supabase.from('contratos').select(SELECT_PLAN).eq('estado', 'activo').lte('fecha_inicio', hasta).range(d, d + 999)),
-    todas(d => supabase.from('pagos').select('contrato_id, inscripcion_id, fecha, monto').gte('fecha', desde).lt('fecha', `${anio + 1}-01-01`).range(d, d + 999)),
-    !INCLUIR_TALLERES ? Promise.resolve([] as any[]) : todas(d => supabase.from('talleres').select('id, nombre, tipo, fecha_unica, dia_semana, profesor_id, salones(sede_id)').range(d, d + 999)),
+    todas(d => supabase.from('clases').select('contrato_id').gte('fecha', desde).lte('fecha', hasta).order('id').range(d, d + 999)),
+    todas(d => supabase.from('contratos').select(SELECT_PLAN).gte('fecha_inicio', desde).lte('fecha_inicio', hasta).order('id').range(d, d + 999)),
+    todas(d => supabase.from('contratos').select(SELECT_PLAN).eq('estado', 'activo').lte('fecha_inicio', hasta).order('id').range(d, d + 999)),
+    todas(d => supabase.from('pagos').select('contrato_id, inscripcion_id, fecha, monto').gte('fecha', desde).lt('fecha', `${anio + 1}-01-01`).order('id').range(d, d + 999)),
+    !INCLUIR_TALLERES ? Promise.resolve([] as any[]) : todas(d => supabase.from('talleres').select('id, nombre, tipo, fecha_unica, dia_semana, profesor_id, salones(sede_id)').order('id').range(d, d + 999)),
     !INCLUIR_TALLERES ? Promise.resolve([] as any[]) : todas(d => supabase.from('taller_inscripciones')
       .select('id, taller_id, cliente_id, fecha_inicio, fecha_fin, num_sesiones, valor_plan, estado, clientes(nombre, nombres, apellidos)')
-      .lte('fecha_inicio', hasta).or(`fecha_fin.gte.${desde},fecha_fin.is.null`).range(d, d + 999)),
-    !INCLUIR_TALLERES ? Promise.resolve([] as any[]) : todas(d => supabase.from('taller_sesiones').select('taller_id, fecha, estado, honorario_valor, profesor_id').gte('fecha', desde).lte('fecha', hasta).range(d, d + 999)),
-    todas(d => supabase.from('profesor_pagos_adicionales').select('profesor_id, sede_id, mes, concepto, valor').gte('mes', `${anio}-01`).lte('mes', `${anio}-12-31`).range(d, d + 999)),
+      .lte('fecha_inicio', hasta).or(`fecha_fin.gte.${desde},fecha_fin.is.null`).order('id').range(d, d + 999)),
+    !INCLUIR_TALLERES ? Promise.resolve([] as any[]) : todas(d => supabase.from('taller_sesiones').select('taller_id, fecha, estado, honorario_valor, profesor_id').gte('fecha', desde).lte('fecha', hasta).order('id').range(d, d + 999)),
+    todas(d => supabase.from('profesor_pagos_adicionales').select('profesor_id, sede_id, mes, concepto, valor').gte('mes', `${anio}-01`).lte('mes', `${anio}-12-31`).order('id').range(d, d + 999)),
   ])
 
   // Planes relevantes: con clases en el año, iniciados en el año o activos
@@ -155,7 +157,7 @@ export async function cargarConsolidado(anio: number): Promise<DatosConsolidado>
   ;[...planesIniciados, ...planesActivos].forEach((c: any) => { planes[c.id] = aPlan(c) })
   const faltan = [...new Set(idsClasesAnio.map((c: any) => c.contrato_id).filter((id: string) => id && !planes[id]))] as string[]
   if (faltan.length) {
-    const extra = await porLotes(faltan, (l, d) => supabase.from('contratos').select(SELECT_PLAN).in('id', l).range(d, d + 999))
+    const extra = await porLotes(faltan, (l, d) => supabase.from('contratos').select(SELECT_PLAN).in('id', l).order('id').range(d, d + 999))
     extra.forEach((c: any) => { planes[c.id] = aPlan(c) })
   }
   const idsPlanes = Object.keys(planes)
@@ -163,7 +165,7 @@ export async function cargarConsolidado(anio: number): Promise<DatosConsolidado>
   // Todas las clases de esos planes (para "18/40", días sin clase y barras)
   const clasesRaw = await porLotes(idsPlanes, (l, d) => supabase.from('clases')
     .select('id, contrato_id, profesor_id, fecha, estado, es_cortesia, cancelado_por_academia, cancelado_tarde, duracion_min, modalidad, honorario_valor, salones(sede_id)')
-    .in('contrato_id', l).range(d, d + 999))
+    .in('contrato_id', l).order('id').range(d, d + 999))
   const clases: Clase[] = clasesRaw.map((c: any) => ({
     id: c.id, contrato_id: c.contrato_id, profesor_id: c.profesor_id || null, fecha: (c.fecha || '').slice(0, 10), estado: c.estado,
     es_cortesia: !!c.es_cortesia, cancelado_por_academia: !!c.cancelado_por_academia, cancelado_tarde: !!c.cancelado_tarde,
@@ -173,7 +175,7 @@ export async function cargarConsolidado(anio: number): Promise<DatosConsolidado>
   }))
 
   // Pagado por plan (cualquier fecha)
-  const pagosPlanes = await porLotes(idsPlanes, (l, d) => supabase.from('pagos').select('contrato_id, monto').in('contrato_id', l).range(d, d + 999))
+  const pagosPlanes = await porLotes(idsPlanes, (l, d) => supabase.from('pagos').select('contrato_id, monto').in('contrato_id', l).order('id').range(d, d + 999))
   const pagosPorPlan: Record<string, number> = {}
   pagosPlanes.forEach((p: any) => { pagosPorPlan[p.contrato_id] = (pagosPorPlan[p.contrato_id] || 0) + Number(p.monto || 0) })
 
@@ -181,7 +183,7 @@ export async function cargarConsolidado(anio: number): Promise<DatosConsolidado>
   const sinSede = [...new Set(pagosAnio.map((p: any) => p.contrato_id).filter((id: string) => id && !planes[id]))] as string[]
   const sedeDePlanExtra: Record<string, string | null> = {}
   if (sinSede.length) {
-    const r = await porLotes(sinSede, (l, d) => supabase.from('contratos').select('id, sede_id').in('id', l).range(d, d + 999))
+    const r = await porLotes(sinSede, (l, d) => supabase.from('contratos').select('id, sede_id').in('id', l).order('id').range(d, d + 999))
     r.forEach((c: any) => { sedeDePlanExtra[c.id] = c.sede_id || null })
   }
 
@@ -195,7 +197,7 @@ export async function cargarConsolidado(anio: number): Promise<DatosConsolidado>
     fecha_inicio: i.fecha_inicio || null, fecha_fin: i.fecha_fin || null, num_sesiones: Number(i.num_sesiones || 0),
     valor_plan: Number(i.valor_plan || 0), estado: i.estado || '',
   }))
-  const pagosIns = await porLotes(inscripciones.map(i => i.id), (l, d) => supabase.from('pagos').select('inscripcion_id, monto').in('inscripcion_id', l).range(d, d + 999))
+  const pagosIns = await porLotes(inscripciones.map(i => i.id), (l, d) => supabase.from('pagos').select('inscripcion_id, monto').in('inscripcion_id', l).order('id').range(d, d + 999))
   const pagosPorInscripcion: Record<string, number> = {}
   pagosIns.forEach((p: any) => { pagosPorInscripcion[p.inscripcion_id] = (pagosPorInscripcion[p.inscripcion_id] || 0) + Number(p.monto || 0) })
 
