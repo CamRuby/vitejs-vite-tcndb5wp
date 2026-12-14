@@ -381,6 +381,7 @@ export type FilaCliente = {
   comprado: number; pagado: number; saldo: number; sinValor: boolean
   consumido: number; honorarios: number; utilidad: number
   clasesConProfesor: number; pctProfesor: number
+  ultimoPlanClases: number   // tamaño del plan más reciente (para filtrar 40, 20, 16…)
   barras: Barra[]
   planes: DetallePlan[]; talleres: DetalleTaller[]
 }
@@ -494,6 +495,7 @@ export function clientesDeSede(D: DatosConsolidado, sedeId: string, profesorId =
       inasistencias, comprado, pagado, saldo, sinValor,
       consumido, honorarios, utilidad: consumido - honorarios,
       clasesConProfesor: conProf, pctProfesor: dadasTodas > 0 ? Math.round(conProf * 100 / dadasTodas) : 0,
+      ultimoPlanClases: g.planes.length ? g.planes[g.planes.length - 1].total_clases : 0,   // g.planes ya va ordenado por fecha de inicio
       barras, planes: planesDet, talleres: talleresDet,
     })
   })
