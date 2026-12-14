@@ -158,6 +158,13 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
   const [conSaldo, setConSaldo] = useState(false)
   const [busqueda, setBusqueda] = useState('')
   const [expandido, setExpandido] = useState<string | null>(null)
+  // Celular: menos margen y columna de nombres más angosta
+  const [esMovil, setEsMovil] = useState(() => window.innerWidth < 768)
+  useEffect(() => {
+    const h = () => setEsMovil(window.innerWidth < 768)
+    window.addEventListener('resize', h); return () => window.removeEventListener('resize', h)
+  }, [])
+  const contenedor: React.CSSProperties = { padding: esMovil ? '14px 10px 28px' : '24px 28px', maxWidth: '1420px', margin: '0 auto' }
 
   useEffect(() => {
     let vivo = true
@@ -215,7 +222,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
         <Chip activo={!sedeSel} onClick={() => { setSedeSel(''); setExpandido(null) }}>Todas · resumen</Chip>
         {(D?.sedes || []).map(s => <Chip key={s.id} activo={sedeSel === s.id} color={colorSede(s.id)} onClick={() => { setSedeSel(s.id); setExpandido(null) }}>{s.nombre}</Chip>)}
         <select value={profesorSel} onChange={e => setProfesorSel(e.target.value)}
-          style={{ marginLeft: 'auto', padding: '7px 12px', borderRadius: '10px', fontSize: '13px', fontWeight: 600, border: `1.5px solid ${profesorSel ? TEAL : TEAL_MID}`, background: profesorSel ? TEAL_LIGHT : 'white', color: profesorSel ? TEAL_DARK : '#475569', cursor: 'pointer' }}>
+          style={{ marginLeft: esMovil ? 0 : 'auto', width: esMovil ? '100%' : 'auto', padding: '7px 12px', borderRadius: '10px', fontSize: '13px', fontWeight: 600, border: `1.5px solid ${profesorSel ? TEAL : TEAL_MID}`, background: profesorSel ? TEAL_LIGHT : 'white', color: profesorSel ? TEAL_DARK : '#475569', cursor: 'pointer' }}>
           <option value="">Todos los profesores</option>
           {profesoresDisponibles.map(p => <option key={p.id} value={p.id}>{p.nombre}</option>)}
         </select>
@@ -229,7 +236,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
   )
 
   if (cargando || error || !D) return (
-    <div style={{ padding: '24px 28px', maxWidth: '1420px', margin: '0 auto' }}>
+    <div style={contenedor}>
       {encabezado}
       {error ? <p style={{ color: '#dc2626', fontSize: '13px' }}>{error}</p>
         : <div style={{ textAlign: 'center', padding: '60px', color: '#999' }}>Cargando el año {anio}…</div>}
@@ -237,7 +244,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
   )
 
   return (
-    <div style={{ padding: '24px 28px', maxWidth: '1420px', margin: '0 auto' }}>
+    <div style={contenedor}>
       {encabezado}
       {!sedeSel ? resumenEjecutivo() : vistaSede()}
     </div>
@@ -527,9 +534,9 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
     const colorBarra = (b: Barra) => b.tipo === 'taller' ? (b.vigente ? '#7c3aed' : '#c4b5fd') : (b.vigente ? '#16a34a' : '#dc2626')
     return (
       <div style={{ background: 'white', border: `1px solid ${TEAL_MID}`, borderRadius: '12px', overflowX: 'auto' }}>
-        <div style={{ minWidth: '980px' }}>
+        <div style={{ minWidth: esMovil ? '760px' : '980px' }}>
           <div style={{ display: 'flex', borderBottom: `1.5px solid ${TEAL_MID}`, background: TEAL_LIGHT, position: 'sticky', top: 0, zIndex: 2 }}>
-            <div style={{ width: '230px', flexShrink: 0, padding: '8px 12px', fontSize: '11px', fontWeight: 700, color: TEAL_DARK }}>
+            <div style={{ width: esMovil ? '130px' : '230px', flexShrink: 0, padding: '8px 12px', fontSize: '11px', fontWeight: 700, color: TEAL_DARK, position: 'sticky', left: 0, background: TEAL_LIGHT, zIndex: 3 }}>
               Cliente {orden === 'utilidad' ? '· utilidad' : orden === 'dias' ? '· días sin clase' : ''}
             </div>
             <div style={{ flex: 1, display: 'flex' }}>
@@ -549,7 +556,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
             return (
               <div key={c.id} style={{ display: 'flex', borderTop: '1px solid #f1f5f9', background: idx % 2 ? '#fcfdfd' : 'white' }}>
                 <div onClick={() => setExpandido(expandido === c.id ? null : c.id)}
-                  style={{ width: '230px', flexShrink: 0, padding: '5px 12px', fontSize: '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  style={{ width: esMovil ? '130px' : '230px', flexShrink: 0, padding: esMovil ? '5px 6px' : '5px 12px', fontSize: esMovil ? '11px' : '12px', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '6px', position: 'sticky', left: 0, background: idx % 2 ? '#fcfdfd' : 'white', zIndex: 3 }}>
                   {orden === 'utilidad' && <span style={{ color: '#94a3b8', fontSize: '11px', width: '22px' }}>#{idx + 1}</span>}
                   <span style={{ flex: 1, fontWeight: 600, color: '#1e293b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={c.nombre}>{c.nombre}</span>
                   {orden === 'utilidad'
