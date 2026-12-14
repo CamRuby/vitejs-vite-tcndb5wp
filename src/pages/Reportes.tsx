@@ -41,12 +41,12 @@ function mesActual() {
 }
 
 const REPORTES = [
+  { id: 'historico_planes', icono: '📊', titulo: 'Consolidado anual', descripcion: 'Resumen del año por sede: planes vendidos, dinero recibido, utilidad, planes más vendidos y clientes en línea de tiempo' },
   // Para ocultarlo temporalmente, cambia oculto: false por oculto: true
   { id: 'utilidad_planes', icono: '💹', titulo: 'Utilidad por plan', descripcion: 'Ingreso por clases dadas menos honorario del profesor, por plan y sede', oculto: false },
   { id: 'control_pagos', icono: '💳', titulo: 'Control de pagos', descripcion: 'Seguimiento mensual de pagos, abonos y saldos por plan' },
   { id: 'clases_tomadas', icono: '📋', titulo: 'Clases tomadas por plan', descripcion: 'Planes activos con conteo de clases por sede' },
   { id: 'honorarios_profesores', icono: '👩‍🏫', titulo: 'Honorarios mensuales profesores', descripcion: 'Clases, tiempo y honorarios por profesor y sede, con totales mensuales' },
-  { id: 'historico_planes', icono: '📊', titulo: 'Consolidado anual', descripcion: 'Resumen del año por sede: planes vendidos, dinero recibido, utilidad, planes más vendidos y clientes en línea de tiempo' },
 ]
 
 export default function Reportes({ rol }: { rol?: string }) {
