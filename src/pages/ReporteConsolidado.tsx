@@ -1,5 +1,5 @@
 // src/pages/ReporteConsolidado.tsx
-// Reportes → "Consolidado anual" (antes "Histórico de planes y talleres").
+// Reportes → "Consolidado anual" (antes "Histórico de planes y talleres"). Solo PLANES: los talleres no entran (dic 2026).
 //  - Selector de año. Datos financieros desde el 1 jun 2026 (antes = "sin datos").
 //  - Todas las sedes → resumen ejecutivo con 4 pestañas: Planes iniciados, Planes activos,
 //    Más vendidos y Por profesor (tablas por mes + gráficos).
@@ -250,7 +250,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
         <div style={{ flex: 1, minWidth: '200px' }}>
           <h2 style={{ fontSize: '20px', fontWeight: 700, color: TEAL_DARK, margin: '0 0 2px' }}>📊 Consolidado anual</h2>
           <p style={{ color: '#888', fontSize: '13px', margin: 0 }}>
-            Planes y talleres · {sedeSel ? nombreSede(sedeSel) : 'resumen de todas las sedes'}{profesorSel ? ` · solo clases de ${D?.profesores[profesorSel] || ''}` : ''}
+            Planes · {sedeSel ? nombreSede(sedeSel) : 'resumen de todas las sedes'}{profesorSel ? ` · solo clases de ${D?.profesores[profesorSel] || ''}` : ''}
           </p>
         </div>
         <select value={anio} onChange={e => { setAnio(Number(e.target.value)); setExpandido(null) }}
@@ -301,7 +301,6 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
     const seriesSede = (campo: (f: FilaSede) => Serie) => filasSedes.filter(f => f.sede_id !== 'sin_sede')
       .map(f => ({ nombre: nombreSede(f.sede_id), color: colorSede(f.sede_id), valores: campo(f) }))
     const restar = (a: Serie, b: Serie) => a.map((v, i) => v - b[i])
-    const sumar = (...s: Serie[]) => s[0].map((_, i) => s.reduce((t, x) => t + x[i], 0))
 
     return (
       <>
@@ -320,17 +319,15 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
           </div>
           {grafIni === 'recibido' && profesorSel
             ? <p style={{ fontSize: '13px', color: '#64748b', margin: '0 0 14px' }}>El dinero recibido no se puede separar por profesor. Quita el filtro de profesor para verlo.</p>
-            : <GraficoLineas esMovil={esMovil} anio={anio} titulo={grafIni === 'vendido' ? 'Valor de los planes iniciados por mes' : 'Dinero recibido por mes (planes y talleres)'}
+            : <GraficoLineas esMovil={esMovil} anio={anio} titulo={grafIni === 'vendido' ? 'Valor de los planes iniciados por mes' : 'Dinero recibido por mes (planes)'}
                 series={seriesSede(f => grafIni === 'vendido' ? f.planesValor : f.recibido)} />}
           <TablaMeses anio={anio} grupos={grupos(f => [
             { etiqueta: 'Planes vendidos', serie: f.planesN, tipo: 'n' },
             { etiqueta: 'Valor de los planes', serie: f.planesValor, tipo: '$', color: '#7c3aed' },
-            { etiqueta: 'Talleres vendidos', serie: f.talleresN, tipo: 'n' },
-            { etiqueta: 'Valor de los talleres', serie: f.talleresValor, tipo: '$', color: '#7c3aed' },
             ...(profesorSel ? [] : [{ etiqueta: 'Dinero recibido', serie: f.recibido, tipo: '$' as const, color: '#16a34a', fuerte: true }]),
           ])} />
           <p style={{ fontSize: '12px', color: '#64748b', marginTop: '8px' }}>
-            <b>Valor</b> = lo que valen los planes y talleres que empezaron ese mes. <b>Dinero recibido</b> = todos los pagos que entraron ese mes, sea del plan que sea.
+            <b>Valor</b> = lo que valen los planes que empezaron ese mes. <b>Dinero recibido</b> = todos los pagos de planes que entraron ese mes, sea del plan que sea. No incluye talleres.
             {profesorSel ? ' Con filtro de profesor, se cuentan los planes cuyo profesor principal es él.' : ''}
           </p>
         </>}
@@ -349,7 +346,6 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
                 { etiqueta: 'Valor consumido', serie: f.consumido, tipo: '$' as const, color: '#7c3aed' },
                 { etiqueta: 'Honorarios', serie: f.honorarios, tipo: '$' as const, color: '#dc2626' },
                 { etiqueta: 'Utilidad planes', serie: f.utilidad, tipo: '$' as const, color: '#16a34a', fuerte: true },
-                { etiqueta: 'Utilidad talleres', serie: f.tallerUtilidad, tipo: '$' as const, color: '#16a34a' },
               ],
             })),
             {
@@ -358,9 +354,8 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
                 { etiqueta: 'Valor consumido', serie: totalSedes.consumido, tipo: '$', color: '#7c3aed' },
                 { etiqueta: 'Honorarios', serie: totalSedes.honorarios, tipo: '$', color: '#dc2626' },
                 { etiqueta: 'Utilidad planes', serie: totalSedes.utilidad, tipo: '$', color: '#16a34a', fuerte: true },
-                { etiqueta: 'Utilidad talleres', serie: totalSedes.tallerUtilidad, tipo: '$', color: '#16a34a' },
                 { etiqueta: 'Pagos adicionales (aparte)', serie: totalSedes.adicionales, tipo: '$', color: '#b45309' },
-                { etiqueta: 'Resultado después de pagos adicionales', serie: restar(sumar(totalSedes.utilidad, totalSedes.tallerUtilidad), totalSedes.adicionales), tipo: '$', color: '#0f766e', fuerte: true },
+                { etiqueta: 'Resultado después de pagos adicionales', serie: restar(totalSedes.utilidad, totalSedes.adicionales), tipo: '$', color: '#0f766e', fuerte: true },
               ],
             },
           ]} />
@@ -501,7 +496,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
         </div>
         <p style={{ fontSize: '12px', color: '#64748b', marginTop: '8px' }}>
           Cada clase suma al profesor que la dio: en planes con varios profesores, cada uno recibe su parte del valor consumido y de la utilidad.
-          Incluye talleres (al profesor del taller). Sin pagos adicionales.
+          Solo planes (sin talleres) y sin pagos adicionales.
         </p>
       </>
     )
@@ -658,7 +653,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
             ? [fila, <div key={lista[idx].id + '-det'} style={{ borderTop: '1px solid #e5e7eb', background: '#f8fafc', padding: '6px 16px 14px' }}>{detalleCliente(lista[idx])}</div>]
             : [fila])}
           <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap', padding: '10px 12px', borderTop: `1.5px solid ${TEAL_MID}`, fontSize: '12px', color: '#475569' }}>
-            {[['#16a34a', 'Plan vigente'], ['#dc2626', 'Plan terminado'], ['#7c3aed', 'Taller vigente'], ['#c4b5fd', 'Taller terminado']].map(([c, t]) => (
+            {[['#16a34a', 'Plan vigente'], ['#dc2626', 'Plan terminado']].map(([c, t]) => (
               <span key={t} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}><span style={{ width: '16px', height: '10px', borderRadius: '3px', background: c }} />{t}</span>
             ))}
             <span>Lo más reciente a la izquierda · ▶ = empezó el año anterior · línea punteada = hoy · clic en el nombre para ver el detalle</span>
@@ -712,7 +707,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
                     <td style={{ ...td, color: '#7c3aed' }}>{c.comprado ? pesos(c.comprado) : '—'}</td>
                     <td style={{ ...td, color: '#16a34a' }}>{c.pagado ? pesos(c.pagado) : '—'}</td>
                     <td style={{ ...td, color: c.saldo ? '#dc2626' : '#cbd5e1', fontWeight: c.saldo ? 700 : 400 }}>
-                      {c.sinValor && <span title="Tiene un plan o taller sin valor" style={{ marginRight: '4px' }}>⚠</span>}{c.saldo ? pesos(c.saldo) : '$0'}
+                      {c.sinValor && <span title="Tiene un plan sin valor" style={{ marginRight: '4px' }}>⚠</span>}{c.saldo ? pesos(c.saldo) : '$0'}
                     </td>
                   </>}
                   <td style={{ ...td, fontWeight: 800, color: c.utilidad < 0 ? '#dc2626' : '#16a34a' }}>{pesos(c.utilidad)}</td>
@@ -741,7 +736,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
         <p style={{ fontSize: '12px', color: '#64748b', margin: 0, padding: '8px 12px', borderTop: '1px solid #f1f5f9', lineHeight: 1.6 }}>
           {conProf
             ? 'Solo las clases de este profesor en el año. Utilidad = valor consumido de sus clases − sus honorarios.'
-            : <><b>Clases</b>: dadas / contratadas de sus planes. <b>Comprado, Pagado y Saldo</b>: planes y talleres que empezaron en {anio}. <b>Utilidad</b>: de las clases de planes dadas en {anio} (sin talleres).</>}
+            : <><b>Clases</b>: dadas / contratadas de sus planes. <b>Comprado, Pagado y Saldo</b>: planes que empezaron en {anio}. <b>Utilidad</b>: de las clases dadas en {anio}. No incluye talleres.</>}
         </p>
       </div>
     )
