@@ -169,7 +169,7 @@ export default function Dashboard({ usuario, rol }: { usuario: any; rol?: string
   )
 
   return (
-    <div style={{ display: 'flex', height: '100vh', fontFamily: 'sans-serif', overflow: 'hidden' }}>
+    <div style={{ display: 'flex', height: 'var(--app-height, 100vh)', fontFamily: 'sans-serif', overflow: 'hidden' }}>
 
       {/* Menú lateral — desktop: siempre visible, móvil: drawer */}
       {!esMobil && menuLateral}
@@ -208,7 +208,8 @@ export default function Dashboard({ usuario, rol }: { usuario: any; rol?: string
           </div>
         )}
 
-        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        {/* Área de cada módulo: ocupa lo que queda debajo de la barra superior (celular) */}
+        <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', paddingBottom: esMobil ? 'env(safe-area-inset-bottom, 0px)' : 0 }}>
           {seccion === 'inicio'     && <Inicio key={inicioKey} onNavegar={navegar} onNuevaNotificacion={cargarNoLeidas} />}
           {seccion === 'clientes'   && <Clientes key={clientesKey} />}
           {seccion === 'profesores' && <Profesores key={profesoresKey} />}
