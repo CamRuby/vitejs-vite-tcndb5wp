@@ -79,6 +79,11 @@ export function fraccion(c: Clase, p: Plan) {
   const durPlan = p.duracion_min || 60
   return parseFloat(((Number(c.duracion_min) || durPlan) / durPlan).toFixed(4))
 }
+/** Clases tomadas de un plan: misma regla de Clientes (recalcularClasesTomadas): dadas sin cortesía +
+ *  inasistencias tarde, cada una por su fracción de duración (una clase de 30 min en plan de 60 = 0,5). */
+export function tomadasPlan(clases: Clase[], p: Plan) {
+  return parseFloat(clases.filter(cuentaCliente).reduce((t, c) => t + fraccion(c, p), 0).toFixed(2))
+}
 export function consumoClase(c: Clase, p: Plan | undefined) {
   if (!p || !cuentaCliente(c) || !p.total_clases || !p.valor_plan) return 0
   return (p.valor_plan / p.total_clases) * fraccion(c, p)
@@ -318,6 +323,21 @@ export function resumenPorSede(D: DatosConsolidado, profesorId = ''): Record<str
   return res
 }
 
+/** Planes activos DISTINTOS en el año (un plan activo varios meses cuenta una sola vez), por sede y total. */
+export function activosEnAnio(D: DatosConsolidado, profesorId = ''): { porSede: Record<string, number>; total: number } {
+  const porSede: Record<string, Set<string>> = {}, todos = new Set<string>()
+  D.clases.forEach(c => {
+    if (!fechaValida(c.fecha, D.anio)) return
+    if (profesorId && c.profesor_id !== profesorId) return
+    if (!consumoClase(c, D.planes[c.contrato_id]) && !honorarioClase(c, D.tarifas) && !cuentaCliente(c)) return
+    ;(porSede[c.sede_id || 'sin_sede'] ||= new Set()).add(c.contrato_id)
+    todos.add(c.contrato_id)
+  })
+  const out: Record<string, number> = {}
+  Object.entries(porSede).forEach(([k, s]) => { out[k] = s.size })
+  return { porSede: out, total: todos.size }
+}
+
 export function sumarFilas(filas: FilaSede[], id = 'total'): FilaSede {
   const t = filaVacia(id)
   filas.forEach(f => (Object.keys(t) as (keyof FilaSede)[]).forEach(k => {
@@ -381,6 +401,7 @@ export type FilaCliente = {
   comprado: number; pagado: number; saldo: number; sinValor: boolean
   consumido: number; honorarios: number; utilidad: number
   clasesConProfesor: number; pctProfesor: number
+  tienePlanActivo: boolean
   ultimoPlanClases: number   // tamaño del plan más reciente (para filtrar 40, 20, 16…)
   barras: Barra[]
   planes: DetallePlan[]; talleres: DetalleTaller[]
@@ -474,7 +495,7 @@ export function clientesDeSede(D: DatosConsolidado, sedeId: string, profesorId =
         return {
           id: p.id, inicio, fin, plan: `${p.instrumento ? p.instrumento + ' · ' : ''}${p.total_clases} clases · ${p.duracion_min} min`,
           estado: p.estado, valor: p.valor_plan, pagado: D.pagosPorPlan[p.id] || 0,
-          dadas: cl.filter(c => c.estado === 'dada').length, total: p.total_clases,
+          dadas: tomadasPlan(cl, p), total: p.total_clases,
           consumido: con, honorarios: hon, utilidad: con - hon, profesores: profesores || '—',
         }
       })
@@ -490,7 +511,8 @@ export function clientesDeSede(D: DatosConsolidado, sedeId: string, profesorId =
     const conProf = profesorId ? dadasAnio(mias) : 0
     filas.push({
       id: cid, nombre: g.nombre, diasSinClase, ultimaClase,
-      clasesDadas: g.planes.reduce((s, p) => s + (clasesPorPlan[p.id] || []).filter(c => c.estado === 'dada').length, 0),
+      clasesDadas: parseFloat(g.planes.reduce((s, p) => s + tomadasPlan(clasesPorPlan[p.id] || [], p), 0).toFixed(2)),
+      tienePlanActivo: g.planes.some(p => p.estado === 'activo'),
       clasesContratadas: g.planes.reduce((s, p) => s + p.total_clases, 0),
       inasistencias, comprado, pagado, saldo, sinValor,
       consumido, honorarios, utilidad: consumido - honorarios,
