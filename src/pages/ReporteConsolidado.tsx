@@ -28,6 +28,29 @@ const compacto = (n: number) => {
   if (a >= 1e3) return `${s}$${Math.round(a / 1e3)} mil`
   return `${s}$${Math.round(a)}`
 }
+/** Meses a mostrar en tablas: del más reciente al más antiguo; en el año en curso, sin los meses que no han llegado. */
+function mesesTabla(anio: number) {
+  const h = new Date()
+  const ultimo = anio === h.getFullYear() ? h.getMonth() : 11
+  return Array.from({ length: ultimo + 1 }, (_, i) => ultimo - i)
+}
+/** Meses que entran al promedio: con datos y ya terminados (el mes en curso no, porque va a medias). */
+function mesesPromedio(anio: number) {
+  const h = new Date()
+  return Array.from({ length: 12 }, (_, m) => m)
+    .filter(m => !mesSinDatos(anio, m) && (anio < h.getFullYear() || (anio === h.getFullYear() && m < h.getMonth())))
+}
+const promedio = (serie: Serie, anio: number) => {
+  const ms = mesesPromedio(anio)
+  return ms.length ? ms.reduce((t, m) => t + serie[m], 0) / ms.length : null
+}
+/** Texto del rango del promedio, p. ej. "jun–nov · 6 meses". */
+function rangoPromedio(anio: number) {
+  const ms = mesesPromedio(anio)
+  if (!ms.length) return 'sin meses completos'
+  const a = MESES_C[ms[0]].toLowerCase(), b = MESES_C[ms[ms.length - 1]].toLowerCase()
+  return `${ms.length === 1 ? a : `${a}–${b}`} · ${ms.length} mes${ms.length !== 1 ? 'es' : ''}`
+}
 const hoyISO = () => { const h = new Date(); return `${h.getFullYear()}-${String(h.getMonth() + 1).padStart(2, '0')}-${String(h.getDate()).padStart(2, '0')}` }
 
 // ── Gráfico de líneas (SVG, sin librerías) ───────────────────────────────────
@@ -81,30 +104,40 @@ function TablaMeses({ grupos, anio }: { grupos: { titulo: string; color: string;
   const th: React.CSSProperties = { padding: '8px 8px', fontSize: '11px', fontWeight: 700, color: TEAL_DARK, background: TEAL_LIGHT, textAlign: 'right', whiteSpace: 'nowrap', borderBottom: `1.5px solid ${TEAL_MID}` }
   const td: React.CSSProperties = { padding: '6px 8px', fontSize: '12px', textAlign: 'right', whiteSpace: 'nowrap', borderTop: '1px solid #f1f5f9' }
   const fmt = (v: number, tipo: 'n' | '$') => tipo === 'n' ? (v ? v.toLocaleString('es-CO') : '0') : (v ? compacto(v) : '$0')
+  const meses = mesesTabla(anio)
   return (
     <div style={{ overflowX: 'auto', background: 'white', border: `1px solid ${TEAL_MID}`, borderRadius: '12px' }}>
-      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '1050px' }}>
+      <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: `${200 + (meses.length + 2) * 72}px` }}>
         <thead>
           <tr>
-            <th style={{ ...th, textAlign: 'left', position: 'sticky', left: 0, zIndex: 1 }}>Sede</th>
-            {MESES_C.map((m, i) => <th key={m} style={{ ...th, color: mesSinDatos(anio, i) ? '#cbd5e1' : TEAL_DARK }}>{m}</th>)}
+            <th style={{ ...th, textAlign: 'left', position: 'sticky', left: 0, zIndex: 2 }}>Sede</th>
             <th style={{ ...th, background: '#d5eded' }}>Total {anio}</th>
+            <th style={{ ...th, background: '#e6f3f3' }} title={`Promedio de los meses completos: ${rangoPromedio(anio)}. El mes en curso no se incluye.`}>
+              Prom. mensual<div style={{ fontSize: '9px', fontWeight: 500, color: '#64748b' }}>{rangoPromedio(anio)}</div>
+            </th>
+            {meses.map(i => <th key={i} style={{ ...th, color: mesSinDatos(anio, i) ? '#cbd5e1' : TEAL_DARK }}>{MESES_C[i]}</th>)}
           </tr>
         </thead>
         <tbody>
           {grupos.map(g => [
             <tr key={g.titulo}>
-              <td colSpan={14} style={{ padding: '8px 8px 4px', fontSize: '12px', fontWeight: 800, color: g.color, borderTop: `2px solid ${TEAL_MID}`, background: '#fcfdfd' }}>
+              {/* El nombre de la sede va en la primera columna, que queda fija al deslizar de lado */}
+              <td style={{ padding: '8px 8px 4px', fontSize: '12px', fontWeight: 800, color: g.color, borderTop: `2px solid ${TEAL_MID}`, background: '#fcfdfd', position: 'sticky', left: 0, zIndex: 1, whiteSpace: 'nowrap', boxShadow: '1px 0 0 #eef2f7' }}>
                 <span style={{ display: 'inline-block', width: '10px', height: '10px', borderRadius: '3px', background: g.color, marginRight: '6px' }} />{g.titulo}
               </td>
+              <td colSpan={meses.length + 2} style={{ borderTop: `2px solid ${TEAL_MID}`, background: '#fcfdfd' }} />
             </tr>,
             ...g.items.map(it => (
               <tr key={g.titulo + it.etiqueta}>
-                <td style={{ ...td, textAlign: 'left', color: '#475569', fontWeight: it.fuerte ? 700 : 500, position: 'sticky', left: 0, background: 'white', paddingLeft: '22px' }}>{it.etiqueta}</td>
-                {it.serie.map((v, m) => mesSinDatos(anio, m)
-                  ? <td key={m} style={{ ...td, color: '#cbd5e1' }} title="Sin datos: la información confiable empieza el 1 jun 2026">—</td>
-                  : <td key={m} title={it.tipo === '$' ? pesos(v) : undefined} style={{ ...td, fontWeight: it.fuerte ? 700 : 400, color: it.color ? (it.tipo === '$' && v < 0 ? '#dc2626' : it.color) : v ? '#1e293b' : '#cbd5e1' }}>{fmt(v, it.tipo)}</td>)}
+                <td style={{ ...td, textAlign: 'left', color: '#475569', fontWeight: it.fuerte ? 700 : 500, position: 'sticky', left: 0, zIndex: 1, background: 'white', paddingLeft: '22px', whiteSpace: 'normal', minWidth: '150px', boxShadow: '1px 0 0 #eef2f7' }}>{it.etiqueta}</td>
                 <td title={it.tipo === '$' ? pesos(total(it.serie)) : undefined} style={{ ...td, fontWeight: 800, background: '#f4fafa', color: it.tipo === '$' && total(it.serie) < 0 ? '#dc2626' : (it.color || '#0f172a') }}>{fmt(total(it.serie), it.tipo)}</td>
+                {(() => { const pr = promedio(it.serie, anio); return (
+                  <td title={pr !== null && it.tipo === '$' ? pesos(pr) : undefined} style={{ ...td, fontWeight: 700, background: '#f8fcfc', color: pr === null ? '#cbd5e1' : it.tipo === '$' && pr < 0 ? '#dc2626' : (it.color || '#0f172a') }}>
+                    {pr === null ? '—' : it.tipo === 'n' ? pr.toLocaleString('es-CO', { maximumFractionDigits: 1 }) : compacto(pr)}
+                  </td>) })()}
+                {meses.map(m => { const v = it.serie[m]; return mesSinDatos(anio, m)
+                  ? <td key={m} style={{ ...td, color: '#cbd5e1' }} title="Sin datos: la información confiable empieza el 1 jun 2026">—</td>
+                  : <td key={m} title={it.tipo === '$' ? pesos(v) : undefined} style={{ ...td, fontWeight: it.fuerte ? 700 : 400, color: it.color ? (it.tipo === '$' && v < 0 ? '#dc2626' : it.color) : v ? '#1e293b' : '#cbd5e1' }}>{fmt(v, it.tipo)}</td> })}
               </tr>
             )),
           ])}
@@ -157,6 +190,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
   const [orden, setOrden] = useState<'dias' | 'utilidad' | 'comprado' | 'nombre'>('dias')
   const [conSaldo, setConSaldo] = useState(false)
   const [busqueda, setBusqueda] = useState('')
+  const [filtroUltimoPlan, setFiltroUltimoPlan] = useState('')   // tamaño (clases) del último plan
   const [expandido, setExpandido] = useState<string | null>(null)
   // Celular: menos margen y columna de nombres más angosta
   const [esMovil, setEsMovil] = useState(() => window.innerWidth < 768)
@@ -384,7 +418,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
           <div style={{ overflowX: 'auto', background: 'white', border: `1px solid ${TEAL_MID}`, borderRadius: '12px' }}>
             <table style={{ width: '100%', borderCollapse: 'collapse' }}>
               <thead><tr>
-                <th style={{ ...th, textAlign: 'left' }}>Plan</th>
+                <th style={{ ...th, textAlign: 'left', position: 'sticky', left: 0, zIndex: 2 }}>Plan</th>
                 {sedesV.map(s => <th key={s.id} style={{ ...th, color: colorSede(s.id) }}>{s.nombre}</th>)}
                 <th style={{ ...th, background: '#d5eded' }}>Total</th>
               </tr></thead>
@@ -393,7 +427,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
                   const maxSede = Math.max(...sedesV.map(s => val(f.porSede[s.id])))
                   return (
                     <tr key={f.clave}>
-                      <td style={{ ...td, textAlign: 'left', fontWeight: 700, color: '#334155' }}>{f.clave}</td>
+                      <td style={{ ...td, textAlign: 'left', fontWeight: 700, color: '#334155', position: 'sticky', left: 0, zIndex: 1, background: 'white', boxShadow: '1px 0 0 #eef2f7' }}>{f.clave}</td>
                       {sedesV.map(s => {
                         const v = val(f.porSede[s.id]), tc = totalCol(s.id)
                         return <td key={s.id} style={{ ...td, fontWeight: v && v === maxSede ? 800 : 400, color: v ? '#1e293b' : '#cbd5e1' }}>
@@ -405,7 +439,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
                   )
                 })}
                 <tr style={{ background: TEAL_LIGHT }}>
-                  <td style={{ ...td, textAlign: 'left', fontWeight: 800, color: TEAL_DARK }}>Total</td>
+                  <td style={{ ...td, textAlign: 'left', fontWeight: 800, color: TEAL_DARK, position: 'sticky', left: 0, zIndex: 1, background: TEAL_LIGHT }}>Total</td>
                   {sedesV.map(s => <td key={s.id} style={{ ...td, fontWeight: 800 }}>{fmt(totalCol(s.id))}</td>)}
                   <td style={{ ...td, fontWeight: 800 }}>{fmt(granTotal)}</td>
                 </tr>
@@ -433,22 +467,27 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
           <Segmento valor={metProf} onCambio={setMetProf} opciones={[['utilidad', 'Utilidad'], ['consumido', 'Valor consumido'], ['honorarios', 'Honorarios']]} />
         </div>
         <div style={{ overflowX: 'auto', background: 'white', border: `1px solid ${TEAL_MID}`, borderRadius: '12px' }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '1050px' }}>
+          <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: `${220 + (mesesTabla(anio).length + 1) * 72}px` }}>
             <thead><tr>
-              <th style={{ ...th, textAlign: 'left' }}>#</th>
-              <th style={{ ...th, textAlign: 'left' }}>Profesor</th>
-              {MESES_C.map((m, i) => <th key={m} style={{ ...th, color: mesSinDatos(anio, i) ? '#cbd5e1' : TEAL_DARK }}>{m}</th>)}
+              <th style={{ ...th, textAlign: 'left', position: 'sticky', left: 0, zIndex: 2 }}># · Profesor</th>
               <th style={{ ...th, background: '#d5eded' }}>Total {anio}</th>
+              <th style={{ ...th, background: '#e6f3f3' }} title={`Promedio de los meses completos: ${rangoPromedio(anio)}`}>
+                Prom. mensual<div style={{ fontSize: '9px', fontWeight: 500, color: '#64748b' }}>{rangoPromedio(anio)}</div>
+              </th>
+              {mesesTabla(anio).map(i => <th key={i} style={{ ...th, color: mesSinDatos(anio, i) ? '#cbd5e1' : TEAL_DARK }}>{MESES_C[i]}</th>)}
             </tr></thead>
             <tbody>
               {filas.map((f, idx) => (
                 <tr key={f.profesor_id}>
-                  <td style={{ ...td, textAlign: 'left', color: '#94a3b8' }}>{idx + 1}</td>
-                  <td style={{ ...td, textAlign: 'left', fontWeight: 700, color: '#334155' }}>{D!.profesores[f.profesor_id] || '—'}</td>
-                  {f[metProf].map((v, m) => mesSinDatos(anio, m)
-                    ? <td key={m} style={{ ...td, color: '#cbd5e1' }}>—</td>
-                    : <td key={m} title={pesos(v)} style={{ ...td, color: v < 0 ? '#dc2626' : v ? '#1e293b' : '#cbd5e1' }}>{v ? compacto(v) : '$0'}</td>)}
+                  <td style={{ ...td, textAlign: 'left', fontWeight: 700, color: '#334155', position: 'sticky', left: 0, zIndex: 1, background: 'white', boxShadow: '1px 0 0 #eef2f7' }}>
+                    <span style={{ color: '#94a3b8', fontWeight: 400, marginRight: '6px' }}>{idx + 1}.</span>{D!.profesores[f.profesor_id] || '—'}
+                  </td>
                   <td title={pesos(total(f[metProf]))} style={{ ...td, fontWeight: 800, background: '#f4fafa', color: total(f[metProf]) < 0 ? '#dc2626' : color }}>{compacto(total(f[metProf]))}</td>
+                  {(() => { const pr = promedio(f[metProf], anio); return (
+                    <td title={pr !== null ? pesos(pr) : undefined} style={{ ...td, fontWeight: 700, background: '#f8fcfc', color: pr === null ? '#cbd5e1' : pr < 0 ? '#dc2626' : color }}>{pr === null ? '—' : compacto(pr)}</td>) })()}
+                  {mesesTabla(anio).map(m => { const v = f[metProf][m]; return mesSinDatos(anio, m)
+                    ? <td key={m} style={{ ...td, color: '#cbd5e1' }}>—</td>
+                    : <td key={m} title={pesos(v)} style={{ ...td, color: v < 0 ? '#dc2626' : v ? '#1e293b' : '#cbd5e1' }}>{v ? compacto(v) : '$0'}</td> })}
                 </tr>
               ))}
             </tbody>
@@ -469,6 +508,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
     let lista = clientes
       .filter(c => !busqueda || c.nombre.toLowerCase().includes(busqueda.toLowerCase()))
       .filter(c => !conSaldo || c.saldo > 0 || c.sinValor)
+      .filter(c => !filtroUltimoPlan || String(c.ultimoPlanClases) === filtroUltimoPlan)
     lista = [...lista].sort((a, b) =>
       orden === 'utilidad' ? b.utilidad - a.utilidad
         : orden === 'comprado' ? b.comprado - a.comprado
@@ -515,6 +555,16 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
           {!conProf && <label style={{ fontSize: '13px', color: '#475569', display: 'flex', alignItems: 'center', gap: '6px', cursor: 'pointer' }}>
             <input type="checkbox" checked={conSaldo} onChange={e => setConSaldo(e.target.checked)} /> Solo con saldo o sin valor
           </label>}
+          <label style={{ fontSize: '13px', color: '#475569', display: 'flex', alignItems: 'center', gap: '6px' }}>
+            Último plan:
+            <select value={filtroUltimoPlan} onChange={e => setFiltroUltimoPlan(e.target.value)}
+              style={{ padding: '6px 10px', borderRadius: '8px', border: `1.5px solid ${filtroUltimoPlan ? TEAL : TEAL_MID}`, background: filtroUltimoPlan ? TEAL_LIGHT : 'white', fontSize: '13px', fontWeight: 600 }}>
+              <option value="">Todos</option>
+              {[...new Set(clientes.map(c => c.ultimoPlanClases).filter(n => n > 0))].sort((a, b) => b - a).map(n => (
+                <option key={n} value={String(n)}>{n} clases ({clientes.filter(c => c.ultimoPlanClases === n).length})</option>
+              ))}
+            </select>
+          </label>
           <input value={busqueda} onChange={e => setBusqueda(e.target.value)} placeholder="🔍 Buscar cliente…"
             style={{ flex: '1 1 180px', padding: '7px 12px', borderRadius: '10px', border: `1.5px solid ${busqueda ? TEAL : TEAL_MID}`, fontSize: '13px', outline: 'none' }} />
         </div>
@@ -526,11 +576,21 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
   }
 
   function lineaTiempo(lista: FilaCliente[]) {
-    const ini = new Date(`${anio}-01-01T12:00:00`).getTime(), fin = new Date(`${anio}-12-31T12:00:00`).getTime()
-    const dias = (fin - ini) / 86400000 + 1
-    const pos = (f: string) => (new Date(f + 'T12:00:00').getTime() - ini) / 86400000
+    // Invertida: el mes más reciente a la izquierda. En el año en curso llega hasta el mes actual
+    // (o hasta la última clase programada, si va más allá).
     const hoy = hoyISO()
-    const hoyPct = hoy.slice(0, 4) === String(anio) ? (pos(hoy) / dias) * 100 : null
+    const ini = new Date(`${anio}-01-01T12:00:00`).getTime()
+    const pos = (f: string) => (new Date(f + 'T12:00:00').getTime() - ini) / 86400000
+    const finBarras = lista.flatMap(c => c.barras.map(b => b.fin)).filter(f => f.slice(0, 4) === String(anio)).sort().pop() || ''
+    const mesFin = anio === new Date().getFullYear() ? Math.max(new Date().getMonth(), finBarras ? Number(finBarras.slice(5, 7)) - 1 : 0) : 11
+    const ultimoDia = new Date(anio, mesFin + 1, 0).getDate()
+    const dias = pos(`${anio}-${String(mesFin + 1).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`) + 1
+    const finVista = `${anio}-${String(mesFin + 1).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`
+    const mesesVista = Array.from({ length: mesFin + 1 }, (_, i) => mesFin - i)
+    const diasMes = (m: number) => new Date(anio, m + 1, 0).getDate()
+    const inicioMes = (m: number) => pos(`${anio}-${String(m + 1).padStart(2, '0')}-01`)
+    const izq = (d: number) => ((dias - 1 - d) / dias) * 100   // posición (izquierda %) del día d, invertida
+    const hoyPct = hoy.slice(0, 4) === String(anio) && hoy <= finVista ? izq(pos(hoy) - 0.5) : null
     const colorBarra = (b: Barra) => b.tipo === 'taller' ? (b.vigente ? '#7c3aed' : '#c4b5fd') : (b.vigente ? '#16a34a' : '#dc2626')
     return (
       <div style={{ background: 'white', border: `1px solid ${TEAL_MID}`, borderRadius: '12px', overflowX: 'auto' }}>
@@ -540,12 +600,12 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
               Cliente {orden === 'utilidad' ? '· utilidad' : orden === 'dias' ? '· días sin clase' : ''}
             </div>
             <div style={{ flex: 1, display: 'flex' }}>
-              {MESES_C.map(m => <div key={m} style={{ flex: 1, padding: '8px 0', fontSize: '11px', fontWeight: 700, color: TEAL_DARK, textAlign: 'center', borderLeft: '1px solid #d5eded' }}>{m}</div>)}
+              {mesesVista.map(m => <div key={m} style={{ flex: diasMes(m), padding: '8px 0', fontSize: '11px', fontWeight: 700, color: TEAL_DARK, textAlign: 'center', borderLeft: '1px solid #d5eded' }}>{MESES_C[m]}</div>)}
             </div>
           </div>
           {lista.map((c, idx) => {
             // Carriles: barras que se cruzan van en filas distintas
-            const visibles = c.barras.filter(b => b.fin >= `${anio}-01-01` && b.inicio <= `${anio}-12-31`).sort((a, b) => a.inicio.localeCompare(b.inicio))
+            const visibles = c.barras.filter(b => b.fin >= `${anio}-01-01` && b.inicio <= finVista).sort((a, b) => a.inicio.localeCompare(b.inicio))
             const carriles: string[] = []
             const enCarril = visibles.map(b => {
               let k = carriles.findIndex(finC => finC < b.inicio)
@@ -564,17 +624,19 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
                     : c.diasSinClase !== null && <span style={{ fontSize: '11px', fontWeight: 700, color: c.diasSinClase > 30 ? '#dc2626' : c.diasSinClase > 14 ? '#d97706' : '#16a34a' }}>{c.diasSinClase}d</span>}
                 </div>
                 <div style={{ flex: 1, position: 'relative', height: `${alto}px` }}>
-                  {MESES_C.map((_, i) => <div key={i} style={{ position: 'absolute', top: 0, bottom: 0, left: `${(i / 12) * 100}%`, borderLeft: '1px solid #f1f5f9' }} />)}
+                  {mesesVista.filter(m => m > 0).map(m => <div key={m} style={{ position: 'absolute', top: 0, bottom: 0, left: `${izq(inicioMes(m) - 1)}%`, borderLeft: '1px solid #f1f5f9' }} />)}
                   {hoyPct !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: `${hoyPct}%`, borderLeft: '2px dashed #94a3b8', zIndex: 1 }} title="Hoy" />}
                   {enCarril.map(({ b, k }, i) => {
                     const a = Math.max(0, pos(b.inicio)), z = Math.min(dias - 1, pos(b.fin))
-                    const left = (a / dias) * 100, width = Math.max(0.7, ((z - a + 1) / dias) * 100)
+                    const left = izq(z), width = Math.max(0.7, ((z - a + 1) / dias) * 100)
+                    const antes = pos(b.inicio) < 0, despues = pos(b.fin) > dias - 1   // empezó el año anterior / sigue después
                     return (
                       <div key={i} title={b.detalle + (b.vigente ? ' · vigente' : ' · terminado')}
                         style={{ position: 'absolute', top: `${5 + k * 18}px`, left: `${left}%`, width: `${width}%`, height: '14px', background: colorBarra(b),
-                          borderRadius: `${pos(b.inicio) < 0 ? 0 : 5}px ${pos(b.fin) > dias - 1 ? 0 : 5}px ${pos(b.fin) > dias - 1 ? 0 : 5}px ${pos(b.inicio) < 0 ? 0 : 5}px`,
-                          color: 'white', fontSize: '10px', fontWeight: 700, lineHeight: '14px', paddingLeft: '4px', overflow: 'hidden', whiteSpace: 'nowrap', zIndex: 2 }}>
-                        {pos(b.inicio) < 0 ? '◀ ' : ''}{b.etiqueta}
+                          borderRadius: `${despues ? 0 : 5}px ${antes ? 0 : 5}px ${antes ? 0 : 5}px ${despues ? 0 : 5}px`,
+                          color: 'white', fontSize: '10px', fontWeight: 700, lineHeight: '14px', padding: '0 4px', overflow: 'hidden', whiteSpace: 'nowrap', zIndex: 2,
+                          textAlign: antes ? 'right' : 'left' }}>
+                        {b.etiqueta}{antes ? ' ▶' : ''}
                       </div>
                     )
                   })}
@@ -588,7 +650,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
             {[['#16a34a', 'Plan vigente'], ['#dc2626', 'Plan terminado'], ['#7c3aed', 'Taller vigente'], ['#c4b5fd', 'Taller terminado']].map(([c, t]) => (
               <span key={t} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}><span style={{ width: '16px', height: '10px', borderRadius: '3px', background: c }} />{t}</span>
             ))}
-            <span>◀ = empezó el año anterior · línea punteada = hoy · clic en el nombre para ver el detalle</span>
+            <span>Lo más reciente a la izquierda · ▶ = empezó el año anterior · línea punteada = hoy · clic en el nombre para ver el detalle</span>
           </div>
         </div>
       </div>
