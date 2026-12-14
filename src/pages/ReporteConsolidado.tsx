@@ -9,11 +9,15 @@
 //    se reparten por clase). Cálculos en utils/consolidado.ts.
 
 import { useEffect, useMemo, useState } from 'react'
+import pdfMake from 'pdfmake/build/pdfmake'
+import pdfFonts from 'pdfmake/build/vfs_fonts'
+import { construirPdfConsolidado } from '../utils/pdfConsolidado'
 import {
   cargarConsolidado, resumenPorSede, activosEnAnio, sumarFilas, total, resumenPorProfesor, planesMasVendidos, clientesDeSede,
   mesSinDatos, CORTE_CONSOLIDADO, type DatosConsolidado, type FilaSede, type Serie, type FilaCliente, type Barra,
 } from '../utils/consolidado'
 
+;(pdfMake as any).vfs = (pdfFonts as any).pdfMake?.vfs || (pdfFonts as any).vfs
 const TEAL = '#1a8a8a'
 const TEAL_LIGHT = '#e8f5f5'
 const TEAL_MID = '#b2d8d8'
@@ -197,6 +201,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
   const [filtroUltimoPlan, setFiltroUltimoPlan] = useState('')   // tamaño (clases) del último plan
   const [soloActivos, setSoloActivos] = useState(false)          // solo clientes con plan activo hoy
   const [expandido, setExpandido] = useState<string | null>(null)
+  const [generandoPdf, setGenerandoPdf] = useState(false)
   // Celular: menos margen y columna de nombres más angosta
   const [esMovil, setEsMovil] = useState(() => window.innerWidth < 768)
   useEffect(() => {
@@ -253,6 +258,10 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
             Planes · {sedeSel ? nombreSede(sedeSel) : 'resumen de todas las sedes'}{profesorSel ? ` · solo clases de ${D?.profesores[profesorSel] || ''}` : ''}
           </p>
         </div>
+        <button onClick={descargarPdf} disabled={!D || generandoPdf} title="Informe de 7 páginas para socios: todas las sedes, solo planes"
+          style={{ padding: '7px 14px', borderRadius: '10px', border: 'none', background: TEAL, color: 'white', fontSize: '13px', fontWeight: 700, cursor: D ? 'pointer' : 'default', opacity: !D || generandoPdf ? 0.6 : 1 }}>
+          {generandoPdf ? 'Generando…' : '📄 PDF para socios'}
+        </button>
         <select value={anio} onChange={e => { setAnio(Number(e.target.value)); setExpandido(null) }}
           style={{ padding: '7px 12px', borderRadius: '10px', border: `1.5px solid ${TEAL}`, fontSize: '14px', fontWeight: 700, color: TEAL_DARK, background: TEAL_LIGHT, cursor: 'pointer' }}>
           {anios.map(a => <option key={a} value={a}>{a}</option>)}
@@ -274,6 +283,40 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
       )}
     </>
   )
+
+  // ── PDF para socios: siempre todas las sedes, sin filtro de profesor ──
+  function descargarPdf() {
+    if (!D) return
+    setGenerandoPdf(true)
+    setTimeout(() => {
+      try {
+        const h = new Date()
+        const fmt = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return `${d} ${MESES_C[m - 1].toLowerCase()} ${y}` }
+        const desdeIso = `${anio}-01-01` > CORTE_CONSOLIDADO ? `${anio}-01-01` : CORTE_CONSOLIDADO
+        const filas = resumenPorSede(D)
+        const sedes = D.sedes.map((s, i) => ({ id: s.id, nombre: s.nombre, color: COLORES_SEDE[i % COLORES_SEDE.length] }))
+        const topClientes: Record<string, any[]> = {}
+        D.sedes.forEach(s => {
+          topClientes[s.id] = clientesDeSede(D, s.id).filter(c => c.utilidad !== 0).sort((a, b) => b.utilidad - a.utilidad).slice(0, 10)
+            .map(c => ({ nombre: c.nombre, utilidad: c.utilidad, consumido: c.consumido, plan: c.planes[c.planes.length - 1]?.plan || '' }))
+        })
+        const profesores = resumenPorProfesor(D).map(f => ({
+          nombre: D.profesores[f.profesor_id] || '—', clases: total(f.clases), consumido: total(f.consumido), honorarios: total(f.honorarios), utilidad: total(f.utilidad),
+        })).filter(p => p.consumido || p.honorarios).sort((a, b) => b.utilidad - a.utilidad)
+        const doc = construirPdfConsolidado({
+          anio, generado: fmt(hoyISO()), sedes, filas, activos: activosEnAnio(D), vendidos: planesMasVendidos(D, false),
+          meses: mesesTabla(anio).filter(m => !mesSinDatos(anio, m)).reverse(),
+          mesesPromedio: mesesPromedio(anio),
+          mesParcial: anio === h.getFullYear() ? h.getMonth() : null,
+          desde: fmt(desdeIso), topClientes, profesores,
+        })
+        ;(pdfMake as any).createPdf(doc).download(`Consolidado_anual_${anio}.pdf`)
+      } catch (e: any) {
+        console.error('PDF consolidado:', e)
+        alert('No se pudo generar el PDF: ' + (e?.message || e))
+      } finally { setGenerandoPdf(false) }
+    }, 30)
+  }
 
   if (cargando || error || !D) return (
     <div style={contenedor}>
@@ -584,14 +627,17 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
     // Invertida: el mes más reciente a la izquierda. En el año en curso llega hasta el mes actual
     // (o hasta la última clase programada, si va más allá).
     const hoy = hoyISO()
-    const ini = new Date(`${anio}-01-01T12:00:00`).getTime()
+    // Empieza en la fecha de corte (1 jun 2026): antes no hay datos confiables
+    const desdeVista = `${anio}-01-01` > CORTE_CONSOLIDADO ? `${anio}-01-01` : CORTE_CONSOLIDADO
+    const mesIni = Number(desdeVista.slice(5, 7)) - 1
+    const ini = new Date(`${desdeVista}T12:00:00`).getTime()
     const pos = (f: string) => (new Date(f + 'T12:00:00').getTime() - ini) / 86400000
     const finBarras = lista.flatMap(c => c.barras.map(b => b.fin)).filter(f => f.slice(0, 4) === String(anio)).sort().pop() || ''
     const mesFin = anio === new Date().getFullYear() ? Math.max(new Date().getMonth(), finBarras ? Number(finBarras.slice(5, 7)) - 1 : 0) : 11
     const ultimoDia = new Date(anio, mesFin + 1, 0).getDate()
     const dias = pos(`${anio}-${String(mesFin + 1).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`) + 1
     const finVista = `${anio}-${String(mesFin + 1).padStart(2, '0')}-${String(ultimoDia).padStart(2, '0')}`
-    const mesesVista = Array.from({ length: mesFin + 1 }, (_, i) => mesFin - i)
+    const mesesVista = Array.from({ length: mesFin - mesIni + 1 }, (_, i) => mesFin - i)
     const diasMes = (m: number) => new Date(anio, m + 1, 0).getDate()
     const inicioMes = (m: number) => pos(`${anio}-${String(m + 1).padStart(2, '0')}-01`)
     const izq = (d: number) => ((dias - 1 - d) / dias) * 100   // posición (izquierda %) del día d, invertida
@@ -610,7 +656,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
           </div>
           {lista.map((c, idx) => {
             // Carriles: barras que se cruzan van en filas distintas
-            const visibles = c.barras.filter(b => b.fin >= `${anio}-01-01` && b.inicio <= finVista).sort((a, b) => a.inicio.localeCompare(b.inicio))
+            const visibles = c.barras.filter(b => b.fin >= desdeVista && b.inicio <= finVista).sort((a, b) => a.inicio.localeCompare(b.inicio))
             const carriles: string[] = []
             const enCarril = visibles.map(b => {
               let k = carriles.findIndex(finC => finC < b.inicio)
@@ -630,7 +676,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
                       : c.tienePlanActivo ? <span style={{ fontSize: '10px', fontWeight: 700, color: '#b45309' }} title="Tiene plan activo pero nunca ha tenido clase">sin cl.</span> : null}
                 </div>
                 <div style={{ flex: 1, position: 'relative', height: `${alto}px` }}>
-                  {mesesVista.filter(m => m > 0).map(m => <div key={m} style={{ position: 'absolute', top: 0, bottom: 0, left: `${izq(inicioMes(m) - 1)}%`, borderLeft: '1px solid #f1f5f9' }} />)}
+                  {mesesVista.filter(m => m > mesIni).map(m => <div key={m} style={{ position: 'absolute', top: 0, bottom: 0, left: `${izq(inicioMes(m) - 1)}%`, borderLeft: '1px solid #f1f5f9' }} />)}
                   {hoyPct !== null && <div style={{ position: 'absolute', top: 0, bottom: 0, left: `${hoyPct}%`, borderLeft: '2px dashed #94a3b8', zIndex: 1 }} title="Hoy" />}
                   {enCarril.map(({ b, k }, i) => {
                     const a = Math.max(0, pos(b.inicio)), z = Math.min(dias - 1, pos(b.fin))
@@ -656,7 +702,7 @@ export default function ReporteConsolidado({ onVolver }: { onVolver: () => void 
             {[['#16a34a', 'Plan vigente'], ['#dc2626', 'Plan terminado']].map(([c, t]) => (
               <span key={t} style={{ display: 'flex', alignItems: 'center', gap: '5px' }}><span style={{ width: '16px', height: '10px', borderRadius: '3px', background: c }} />{t}</span>
             ))}
-            <span>Lo más reciente a la izquierda · ▶ = empezó el año anterior · línea punteada = hoy · clic en el nombre para ver el detalle</span>
+            <span>Lo más reciente a la izquierda · ▶ = empezó antes{mesIni > 0 ? ` de ${MESES_C[mesIni].toLowerCase()}` : ' de este año'} · línea punteada = hoy · clic en el nombre para ver el detalle</span>
           </div>
         </div>
       </div>
