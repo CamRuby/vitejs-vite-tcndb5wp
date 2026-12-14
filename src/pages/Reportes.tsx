@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../supabase'
 import { pagaHonorario } from '../utils/honorarios'
 import { calcularNumeracion } from '../utils/numeracionClases'
+import ReporteConsolidado from './ReporteConsolidado'
 import pdfMake from 'pdfmake/build/pdfmake'
 import pdfFonts from 'pdfmake/build/vfs_fonts'
 pdfMake.vfs = (pdfFonts as any).pdfMake?.vfs || (pdfFonts as any).vfs
@@ -45,7 +46,7 @@ const REPORTES = [
   { id: 'control_pagos', icono: '💳', titulo: 'Control de pagos', descripcion: 'Seguimiento mensual de pagos, abonos y saldos por plan' },
   { id: 'clases_tomadas', icono: '📋', titulo: 'Clases tomadas por plan', descripcion: 'Planes activos con conteo de clases por sede' },
   { id: 'honorarios_profesores', icono: '👩‍🏫', titulo: 'Honorarios mensuales profesores', descripcion: 'Clases, tiempo y honorarios por profesor y sede, con totales mensuales' },
-  { id: 'historico_planes', icono: '📊', titulo: 'Histórico de planes y talleres', descripcion: 'Historial completo de planes y talleres por cliente, agrupado por profesor y sede' },
+  { id: 'historico_planes', icono: '📊', titulo: 'Consolidado anual', descripcion: 'Resumen del año por sede: planes vendidos, dinero recibido, utilidad, planes más vendidos y clientes en línea de tiempo' },
 ]
 
 export default function Reportes({ rol }: { rol?: string }) {
@@ -55,7 +56,7 @@ export default function Reportes({ rol }: { rol?: string }) {
   if (reporteActivo === 'control_pagos') return <ReporteControlPagos onVolver={() => setReporteActivo(null)} />
   if (reporteActivo === 'clases_tomadas') return <ReporteClasesTomadasPlaceholder onVolver={() => setReporteActivo(null)} />
   if (reporteActivo === 'honorarios_profesores') return <ReporteHonorariosProfesores onVolver={() => setReporteActivo(null)} />
-  if (reporteActivo === 'historico_planes') return <ReporteHistoricoPlanesTalleres onVolver={() => setReporteActivo(null)} />
+  if (reporteActivo === 'historico_planes') return <ReporteConsolidado onVolver={() => setReporteActivo(null)} />
 
   return (
     <div style={{ padding: '32px', maxWidth: '900px', margin: '0 auto' }}>
@@ -2059,7 +2060,9 @@ interface ClienteHistorico {
   clasesPorContrato: Record<string, any[]>; pagosPorContrato: Record<string, any[]>; pagosPorInscripcion: Record<string, any[]>
 }
 
-function ReporteHistoricoPlanesTalleres({ onVolver }: { onVolver: () => void }) {
+// Reemplazado por ReporteConsolidado (dic 2026). Se deja por si hay que consultarlo; ya no se usa.
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
+export function ReporteHistoricoPlanesTalleres({ onVolver }: { onVolver: () => void }) {
   const CORTE = '2026-06-01'
   const [sedes, setSedes] = useState<Sede[]>([])
   const [profesores, setProfesores] = useState<{ id: string; nombre: string }[]>([])
