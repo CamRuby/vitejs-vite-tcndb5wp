@@ -10,7 +10,8 @@
 //      cortesía dada → se paga (baja la utilidad).
 //  - Utilidad = consumido − honorarios. Cada clase tiene su profesor, así que en planes con varios
 //    profesores la utilidad se reparte sola por clase (utilidad por profesor = suma de sus clases).
-//  - Talleres: mismo cálculo de Inicio → Talleres → Por taller (utils/utilidadTalleres).
+//  - Talleres: NO entran en este reporte (dic 2026). Solo planes. INCLUIR_TALLERES = true los vuelve a sumar
+//    (mismo cálculo de Inicio → Talleres → Por taller).
 //  - Pagos adicionales a profesores (transporte, concierto…): NO se restan de la utilidad de planes;
 //    van en una línea aparte.
 //  - Los datos financieros confiables empiezan el 1 jun 2026 (CORTE): antes de esa fecha = "sin datos".
@@ -19,6 +20,7 @@ import { supabase } from '../supabase'
 import { fechasDelTaller } from './utilidadTalleres'
 
 export const CORTE_CONSOLIDADO = '2026-06-01'
+export const INCLUIR_TALLERES = false
 
 // ── Tipos ────────────────────────────────────────────────────────────────────
 export type Plan = {
@@ -140,11 +142,11 @@ export async function cargarConsolidado(anio: number): Promise<DatosConsolidado>
     todas(d => supabase.from('contratos').select(SELECT_PLAN).gte('fecha_inicio', desde).lte('fecha_inicio', hasta).range(d, d + 999)),
     todas(d => supabase.from('contratos').select(SELECT_PLAN).eq('estado', 'activo').lte('fecha_inicio', hasta).range(d, d + 999)),
     todas(d => supabase.from('pagos').select('contrato_id, inscripcion_id, fecha, monto').gte('fecha', desde).lt('fecha', `${anio + 1}-01-01`).range(d, d + 999)),
-    todas(d => supabase.from('talleres').select('id, nombre, tipo, fecha_unica, dia_semana, profesor_id, salones(sede_id)').range(d, d + 999)),
-    todas(d => supabase.from('taller_inscripciones')
+    !INCLUIR_TALLERES ? Promise.resolve([] as any[]) : todas(d => supabase.from('talleres').select('id, nombre, tipo, fecha_unica, dia_semana, profesor_id, salones(sede_id)').range(d, d + 999)),
+    !INCLUIR_TALLERES ? Promise.resolve([] as any[]) : todas(d => supabase.from('taller_inscripciones')
       .select('id, taller_id, cliente_id, fecha_inicio, fecha_fin, num_sesiones, valor_plan, estado, clientes(nombre, nombres, apellidos)')
       .lte('fecha_inicio', hasta).or(`fecha_fin.gte.${desde},fecha_fin.is.null`).range(d, d + 999)),
-    todas(d => supabase.from('taller_sesiones').select('taller_id, fecha, estado, honorario_valor, profesor_id').gte('fecha', desde).lte('fecha', hasta).range(d, d + 999)),
+    !INCLUIR_TALLERES ? Promise.resolve([] as any[]) : todas(d => supabase.from('taller_sesiones').select('taller_id, fecha, estado, honorario_valor, profesor_id').gte('fecha', desde).lte('fecha', hasta).range(d, d + 999)),
     todas(d => supabase.from('profesor_pagos_adicionales').select('profesor_id, sede_id, mes, concepto, valor').gte('mes', `${anio}-01`).lte('mes', `${anio}-12-31`).range(d, d + 999)),
   ])
 
@@ -202,7 +204,7 @@ export async function cargarConsolidado(anio: number): Promise<DatosConsolidado>
 
   return {
     anio, sedes, profesores, planes, clases, pagosPorPlan,
-    pagosAnio: pagosAnio.map((p: any) => ({ contrato_id: p.contrato_id || null, inscripcion_id: p.inscripcion_id || null, fecha: (p.fecha || '').slice(0, 10), monto: Number(p.monto || 0) })),
+    pagosAnio: pagosAnio.filter((p: any) => INCLUIR_TALLERES || p.contrato_id).map((p: any) => ({ contrato_id: p.contrato_id || null, inscripcion_id: p.inscripcion_id || null, fecha: (p.fecha || '').slice(0, 10), monto: Number(p.monto || 0) })),
     sedeDePlanExtra, talleres, inscripciones, pagosPorInscripcion,
     sesiones: sesionesRaw.map((s: any) => ({ taller_id: s.taller_id, fecha: (s.fecha || '').slice(0, 10), estado: s.estado, honorario_valor: s.honorario_valor ?? null, profesor_id: s.profesor_id || null })),
     adicionales: adicionalesRaw.map((a: any) => ({ profesor_id: a.profesor_id, sede_id: a.sede_id || null, mes: String(a.mes || '').slice(0, 7), concepto: a.concepto || '', valor: Number(a.valor || 0) })),
