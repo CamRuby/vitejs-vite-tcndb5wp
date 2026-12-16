@@ -2224,15 +2224,15 @@ await cargarDatosCliente(cliente)
       {/* Modal historial talleres */}
       {modalHistorialTalleres && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100 }}>
-          <div style={{ background: 'white', borderRadius: '16px', width: '95%', maxWidth: '700px', overflow: 'hidden', boxShadow: '0 8px 32px rgba(0,0,0,0.2)', display: 'flex', flexDirection: 'column', maxHeight: '80vh' }}>
+          <div style={{ background: 'white', borderRadius: '16px', width: '95%', maxWidth: '980px', overflow: 'hidden', boxShadow: '0 8px 32px rgba(0,0,0,0.2)', display: 'flex', flexDirection: 'column', maxHeight: '80vh' }}>
             <div style={{ background: '#7c3aed', padding: '18px 24px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }}>
               <h3 style={{ margin: 0, color: 'white', fontSize: '17px' }}>📁 Historial de talleres archivados</h3>
               <button onClick={() => setModalHistorialTalleres(false)} style={{ background: 'rgba(255,255,255,0.2)', border: 'none', color: 'white', borderRadius: '8px', padding: '6px 12px', cursor: 'pointer' }}>✕</button>
             </div>
-            <div style={{ overflowY: 'auto', flex: 1 }}>
-              <table style={{ width: '100%', borderCollapse: 'collapse' }}>
+            <div style={{ overflow: 'auto', flex: 1 }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', minWidth: '900px' }}>
                 <thead style={{ position: 'sticky', top: 0, background: '#f3e8ff', zIndex: 1 }}>
-                  <tr>{['Taller', 'Sede / Salón', 'Día / Hora', 'Desde', 'Hasta', 'Sesiones', 'Valor plan', 'Total pagado'].map(h => <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: '12px', color: '#7c3aed', fontWeight: '600' }}>{h}</th>)}</tr>
+                  <tr>{['Taller', 'Sede / Salón', 'Día / Hora', 'Desde', 'Hasta', 'Sesiones', 'Valor plan', 'Pagado', 'Saldo', ''].map(h => <th key={h} style={{ padding: '10px 16px', textAlign: 'left', fontSize: '12px', color: '#7c3aed', fontWeight: '600' }}>{h}</th>)}</tr>
                 </thead>
                 <tbody>
                   {inscripcionesTalleres.filter((i: any) => i.estado === 'archivado').map((ins: any, idx) => {
@@ -2252,6 +2252,15 @@ await cargarDatosCliente(cliente)
                         <td style={{ padding: '11px 16px', fontSize: '13px', color: '#555', textAlign: 'center' }}>{ins.num_sesiones || 4}</td>
                         <td style={{ padding: '11px 16px', fontSize: '13px', color: '#555', fontWeight: '500' }}>{ins.valor_plan ? `$${Number(ins.valor_plan).toLocaleString()}` : ins.valor_pagado ? `$${Number(ins.valor_pagado).toLocaleString()}` : '—'}</td>
                         <td style={{ padding: '11px 16px', fontSize: '13px', color: totalPagadoHist > 0 ? '#166534' : '#aaa', fontWeight: '600' }}>{totalPagadoHist > 0 ? `$${totalPagadoHist.toLocaleString('es-CO')}` : '—'}</td>
+                        {(() => { const saldoHist = Math.max(0, Number(ins.valor_plan || 0) - totalPagadoHist); return (
+                          <td style={{ padding: '11px 16px', fontSize: '13px', color: saldoHist > 0 ? '#dc2626' : '#aaa', fontWeight: saldoHist > 0 ? '700' : '400' }}>{ins.valor_plan ? (saldoHist > 0 ? `$${saldoHist.toLocaleString('es-CO')}` : 'Pagado') : 'Sin valor'}</td>) })()}
+                        {/* Acciones: sacar del archivo o eliminar (la eliminación solo se permite sin pagos ni sesiones tomadas) */}
+                        <td style={{ padding: '8px 12px', whiteSpace: 'nowrap' }}>
+                          <button onClick={() => cambiarEstadoInscripcion(ins.id, 'completado')} title="Vuelve a la lista de talleres como Completado (para renovar o revisar)"
+                            style={{ padding: '4px 10px', background: 'white', color: '#7c3aed', border: '1px solid #d8b4fe', borderRadius: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: '500', marginRight: '6px' }}>↩ Desarchivar</button>
+                          <button onClick={() => eliminarInscripcion(ins)} title="Solo si no tiene pagos ni sesiones tomadas"
+                            style={{ padding: '4px 10px', background: 'white', color: '#991b1b', border: '1px solid #fecaca', borderRadius: '8px', cursor: 'pointer', fontSize: '12px', fontWeight: '500' }}>🗑 Eliminar</button>
+                        </td>
                       </tr>
                     )
                   })}
